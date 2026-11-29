@@ -8,12 +8,14 @@ public sealed class DohHostResolver : IHostResolver
 {
     private readonly IDnsUpstream _upstream;
     private readonly DnsCache? _cache;
+    private readonly InFlightQueries _inFlight;
 
-    public DohHostResolver(IDnsUpstream upstream, DnsCache? cache = null)
+    public DohHostResolver(IDnsUpstream upstream, DnsCache? cache = null, InFlightQueries? inFlight = null)
     {
         ArgumentNullException.ThrowIfNull(upstream);
         _upstream = upstream;
         _cache = cache;
+        _inFlight = inFlight ?? new InFlightQueries();
     }
 
     public async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken cancellationToken)
@@ -23,7 +25,8 @@ public sealed class DohHostResolver : IHostResolver
         if (_cache is not null && _cache.TryGet(question, 0, out var cached))
             return DnsWire.ReadAddresses(cached);
 
-        var response = await _upstream.QueryAsync(query, cancellationToken).ConfigureAwait(false);
+        var response = await _inFlight.RunAsync(question, () => _upstream.QueryAsync(query, CancellationToken.None), cancellationToken)
+            .ConfigureAwait(false);
         if (!DnsWire.IsResponseTo(response, question))
             throw new DohException($"Máy chủ DoH trả lời sai câu hỏi cho {question.Name}.");
         var rcode = DnsWire.ReadRcode(response);

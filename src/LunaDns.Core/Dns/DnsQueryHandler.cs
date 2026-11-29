@@ -10,10 +10,12 @@ public sealed partial class DnsQueryHandler
     private readonly IReadOnlyList<string> _domains;
     private readonly IDnsUpstream _upstream;
     private readonly DnsCache _cache;
+    private readonly InFlightQueries _inFlight;
     private readonly ILogger _logger;
 
     /// <param name="domains">Domain được trả lời (domain và subdomain). Domain khác nhận REFUSED.</param>
-    public DnsQueryHandler(IReadOnlyList<string> domains, IDnsUpstream upstream, DnsCache cache, ILogger<DnsQueryHandler>? logger = null)
+    public DnsQueryHandler(IReadOnlyList<string> domains, IDnsUpstream upstream, DnsCache cache, ILogger<DnsQueryHandler>? logger = null,
+        InFlightQueries? inFlight = null)
     {
         ArgumentNullException.ThrowIfNull(domains);
         ArgumentNullException.ThrowIfNull(upstream);
@@ -21,6 +23,7 @@ public sealed partial class DnsQueryHandler
         _domains = domains;
         _upstream = upstream;
         _cache = cache;
+        _inFlight = inFlight ?? new InFlightQueries();
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
@@ -43,9 +46,10 @@ public sealed partial class DnsQueryHandler
             byte[] fresh;
             try
             {
-                fresh = await _upstream.QueryAsync(packet, cancellationToken).ConfigureAwait(false);
+                fresh = await _inFlight.RunAsync(query.Question, () => _upstream.QueryAsync(packet, CancellationToken.None), cancellationToken)
+                    .ConfigureAwait(false);
             }
-            catch (DohException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogUpstreamFailed(_logger, query.Question.Name, ex);
                 return DnsWire.BuildHeaderOnlyResponse(packet.Span, DnsRcode.ServFail);

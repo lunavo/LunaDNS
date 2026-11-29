@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+using System.Security.Authentication;
 using Microsoft.Extensions.Logging;
 
 namespace LunaDns.Core.Dns;
@@ -61,12 +63,40 @@ public sealed class DohLatencyMeter(Func<DohServer, IDnsUpstream> upstreamFor, T
         catch (Exception ex) when (ex is DohException or HttpRequestException or IOException
                                    || (ex is OperationCanceledException && !callerToken.IsCancellationRequested))
         {
-            return new DohLatency(choice.Provider, null, ex.Message);
+            return new DohLatency(choice.Provider, null, Describe(ex));
         }
         finally
         {
             (upstream as IDisposable)?.Dispose();
         }
+    }
+
+    internal const string TimeoutMessage = "Hết thời gian chờ.";
+    internal const string ConnectMessage = "Không nối được tới máy chủ.";
+    internal const string TlsMessage = "Kết nối bảo mật (TLS) bị lỗi.";
+    internal const string BadAnswerMessage = "Máy chủ trả lời không hợp lệ.";
+
+    /// <summary>Thông điệp cố định theo loại lỗi; không lộ <c>ex.Message</c> (tiếng Anh, có thể chứa địa chỉ).</summary>
+    internal static string Describe(Exception exception)
+    {
+        var hasHttp = false;
+        var stack = new Stack<Exception>();
+        stack.Push(exception);
+        while (stack.Count > 0)
+        {
+            var e = stack.Pop();
+            switch (e)
+            {
+                case AuthenticationException: return TlsMessage;
+                case SocketException: return ConnectMessage;
+                case OperationCanceledException: return TimeoutMessage;
+                case HttpRequestException: hasHttp = true; break;
+            }
+            if (e is AggregateException aggregate)
+                foreach (var inner in aggregate.InnerExceptions) stack.Push(inner);
+            else if (e.InnerException is not null) stack.Push(e.InnerException);
+        }
+        return hasHttp ? ConnectMessage : BadAnswerMessage;
     }
 
     private static async Task QueryAsync(IDnsUpstream upstream, CancellationToken cancellationToken)

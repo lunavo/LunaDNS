@@ -133,3 +133,38 @@ public sealed class DohLatencyMeterTests
         }
     }
 }
+
+public sealed class DohLatencyMeterErrorTextTests
+{
+    private sealed class Throwing(Exception exception) : IDnsUpstream
+    {
+        public Task<byte[]> QueryAsync(ReadOnlyMemory<byte> query, CancellationToken cancellationToken) => throw exception;
+    }
+
+    private static async Task<string?> ErrorOf(Exception exception)
+    {
+        var meter = new DohLatencyMeter(_ => new Throwing(exception));
+        var results = await meter.MeasureAsync([new DohChoice(DohProvider.Cloudflare, DohServer.Cloudflare)], CancellationToken.None);
+        return results[0].Error;
+    }
+
+    private static DohException Wrapped(Exception inner) => new("Mọi máy chủ DoH đều lỗi.", new AggregateException(inner));
+
+    [Fact]
+    public async Task Timeout_has_fixed_text() =>
+        Assert.Equal(DohLatencyMeter.TimeoutMessage, await ErrorOf(Wrapped(new TaskCanceledException("x"))));
+
+    [Fact]
+    public async Task Connect_failure_has_fixed_text() =>
+        Assert.Equal(DohLatencyMeter.ConnectMessage,
+            await ErrorOf(Wrapped(new HttpRequestException("english", new DohException("Không nối được", new System.Net.Sockets.SocketException())))));
+
+    [Fact]
+    public async Task Tls_failure_has_fixed_text() =>
+        Assert.Equal(DohLatencyMeter.TlsMessage,
+            await ErrorOf(Wrapped(new HttpRequestException("english", new System.Security.Authentication.AuthenticationException("bad cert")))));
+
+    [Fact]
+    public async Task Bad_answer_has_fixed_text() =>
+        Assert.Equal(DohLatencyMeter.BadAnswerMessage, await ErrorOf(Wrapped(new DohException("Cloudflare trả HTTP 500."))));
+}
