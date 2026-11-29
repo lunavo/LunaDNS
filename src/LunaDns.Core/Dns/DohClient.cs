@@ -18,6 +18,10 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan DefaultHedgeDelay = TimeSpan.FromMilliseconds(500);
     public static readonly TimeSpan DefaultCooldown = TimeSpan.FromMinutes(5);
+    /// <summary>Máy chậm hơn máy mở sau nó chỉ nghỉ khi thua chừng này lần liên tiếp (A5); máy lỗi nghỉ ngay.</summary>
+    internal const int SlowLossesBeforeCooldown = 3;
+    /// <summary>Giãn giữa hai IP bootstrap khi nối (A1).</summary>
+    internal static readonly TimeSpan ConnectStagger = TimeSpan.FromMilliseconds(250);
     private const int MaxResponseBytes = ushort.MaxValue;
 
     private readonly HttpMessageInvoker _http;
@@ -29,6 +33,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
     private readonly TimeSpan _cooldown;
     private readonly object _health = new();
     private readonly DateTimeOffset[] _downUntil;
+    private readonly int[] _losses;
     private int _lastAnswered = -1;
 
     public DohClient(HttpMessageHandler handler, IReadOnlyList<DohServer> servers, TimeSpan? timeout = null, ILogger<DohClient>? logger = null,
@@ -45,6 +50,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         _hedgeDelay = hedgeDelay ?? DefaultHedgeDelay;
         _cooldown = cooldown ?? DefaultCooldown;
         _downUntil = new DateTimeOffset[servers.Count];
+        _losses = new int[servers.Count];
     }
 
     /// <summary>Máy trả lời gần nhất; null khi chưa có câu trả lời nào.</summary>
@@ -80,12 +86,17 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         var order = Order();
         var result = await StaggeredRace.RunAsync(order.Length, _hedgeDelay, _time,
             (slot, ct) => AttemptAsync(_servers[order[slot]], body, parsed.Question, ct),
-            ex => ex is HttpRequestException or DohException or IOException
+            ex => ex is HttpRequestException or DohException or IOException or DohRcodeException
                   || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested),
             cancellationToken,
             onFailure: (slot, ex) => MarkDown(order[slot], ex)).ConfigureAwait(false);
         if (!result.Succeeded)
+        {
+            // A4: mọi máy đều trả SERVFAIL/REFUSED thì đó là câu trả lời thật của DNS, không phải lỗi mạng.
+            if (result.Failures.Count > 0 && result.Failures.All(f => f is DohRcodeException))
+                return ((DohRcodeException)result.Failures[^1]).Response;
             throw new DohException("Mọi máy chủ DoH đều lỗi.", new AggregateException(result.Failures));
+        }
         MarkAnswered(order, result.Winner);
         return result.Value!;
     }
@@ -99,6 +110,9 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         var response = await SendAsync(server, body, linked.Token).ConfigureAwait(false);
         if (!DnsWire.IsResponseTo(response, question))
             throw new DohException($"{server.Name} trả response không khớp truy vấn.");
+        var rcode = DnsWire.ReadRcode(response);
+        if (rcode is DnsRcode.ServFail or DnsRcode.Refused)
+            throw new DohRcodeException($"{server.Name} trả mã {rcode}.", response);
         return response;
     }
 
@@ -113,12 +127,19 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
     private void MarkDown(int index, Exception exception)
     {
         var until = _time.GetUtcNow() + _cooldown;
-        lock (_health) _downUntil[index] = until;
+        lock (_health)
+        {
+            _downUntil[index] = until;
+            _losses[index] = 0;
+        }
         var name = _servers[index].Name;
         LogServerFailed(_logger, name, exception);
     }
 
-    /// <summary>Máy thắng hết nghỉ. Máy mở trước nó mà chưa xong là chậm hơn cả máy mở sau: cho nghỉ như máy lỗi.</summary>
+    /// <summary>
+    /// Máy thắng hết nghỉ và hết đếm thua. Máy mở trước nó mà chưa xong là chậm hơn cả máy mở sau: chỉ nghỉ khi
+    /// thua <see cref="SlowLossesBeforeCooldown"/> lần liên tiếp (một lần chậm do mạng chớp không đáng hạ máy chính 5 phút).
+    /// </summary>
     private void MarkAnswered(int[] order, int winnerSlot)
     {
         var winner = order[winnerSlot];
@@ -126,8 +147,15 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         bool changed;
         lock (_health)
         {
-            for (var slot = 0; slot < winnerSlot; slot++) _downUntil[order[slot]] = until;
+            for (var slot = 0; slot < winnerSlot; slot++)
+            {
+                var slow = order[slot];
+                if (++_losses[slow] < SlowLossesBeforeCooldown) continue;
+                _downUntil[slow] = until;
+                _losses[slow] = 0;
+            }
             _downUntil[winner] = default;
+            _losses[winner] = 0;
             changed = _lastAnswered != winner;
             _lastAnswered = winner;
         }
@@ -161,37 +189,49 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         return bytes;
     }
 
-    private static async ValueTask<Stream> ConnectToBootstrapAsync(
+    private static ValueTask<Stream> ConnectToBootstrapAsync(
         IReadOnlyList<DohServer> servers, SocketsHttpConnectionContext context, CancellationToken cancellationToken)
     {
         var host = context.DnsEndPoint.Host;
         var server = servers.FirstOrDefault(s => string.Equals(s.Endpoint.Host, host, StringComparison.OrdinalIgnoreCase)
                                                  || string.Equals(s.Endpoint.DnsSafeHost, host, StringComparison.OrdinalIgnoreCase))
                      ?? throw new DohException($"Host DoH lạ: {host}.");
-        SocketException? last = null;
-        foreach (var address in server.BootstrapAddresses)
-        {
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            var connected = false;
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken).ConfigureAwait(false);
-                var stream = new NetworkStream(socket, ownsSocket: true);
-                connected = true;
-                return stream;
-            }
-            catch (SocketException ex)
-            {
-                last = ex;
-            }
-            finally
-            {
-                // Lỗi socket, timeout hay huỷ: đóng ngay, không chờ GC.
-                if (!connected) socket.Dispose();
-            }
-        }
+        return ConnectRaceAsync(server, context.DnsEndPoint.Port, ConnectSocketAsync, TimeProvider.System, cancellationToken);
+    }
+
+    /// <summary>A1: các IP bootstrap chạy đua so le <see cref="ConnectStagger"/>; IP từ chối ngay thì thử IP kế ngay.</summary>
+    internal static async ValueTask<Stream> ConnectRaceAsync(
+        DohServer server, int port, Func<IPEndPoint, CancellationToken, Task<Stream>> connect, TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        var addresses = server.BootstrapAddresses;
+        var result = await StaggeredRace.RunAsync(addresses.Count, ConnectStagger, time,
+            (slot, ct) => connect(new IPEndPoint(addresses[slot], port), ct),
+            ex => ex is SocketException,
+            cancellationToken,
+            discard: static stream => stream.Dispose()).ConfigureAwait(false);
+        if (result.Succeeded) return result.Value!;
         var message = $"Không nối được tới {server.Name}.";
+        var last = result.Failures.Count == 0 ? null : result.Failures[^1];
         throw last is null ? new DohException(message) : new DohException(message, last);
+    }
+
+    private static async Task<Stream> ConnectSocketAsync(IPEndPoint endPoint, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        var connected = false;
+        try
+        {
+            await socket.ConnectAsync(endPoint, cancellationToken).ConfigureAwait(false);
+            var stream = new NetworkStream(socket, ownsSocket: true);
+            connected = true;
+            return stream;
+        }
+        finally
+        {
+            // Lỗi socket, timeout hay huỷ (kể cả thua cuộc đua): đóng ngay, không chờ GC.
+            if (!connected) socket.Dispose();
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "DoH {Server} lỗi, chuyển sang máy chủ kế")]
