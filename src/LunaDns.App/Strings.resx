@@ -33,6 +33,7 @@
   <data name="TuneNoChange" xml:space="preserve"><value>Cấu hình hiện tại đã chạy được, không cần đổi.</value></data>
   <data name="TuneDohFailed" xml:space="preserve"><value>Không máy chủ DoH nào trả lời. Cài đặt giữ nguyên.</value></data>
   <data name="TuneNothingWorkedFormat" xml:space="preserve"><value>Không cấu hình nào vào được hết Steam. Vẫn lỗi: {0}. Cài đặt giữ nguyên.</value></data>
+  <data name="TuneSkippedFormat" xml:space="preserve"><value>Bỏ qua {0} tên miền không vào được: {1}.</value></data>
   <data name="TuneCancelled" xml:space="preserve"><value>Đã dừng, cài đặt giữ nguyên.</value></data>
   <data name="TuneFoundNotAppliedFormat" xml:space="preserve"><value>Tìm được {0}. {1}</value></data>
   <data name="SettingsSaveFailedFormat" xml:space="preserve"><value>Không ghi được settings.json: {0}</value></data>
