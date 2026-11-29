@@ -105,6 +105,9 @@ public static class DomainPolicy
         if (rejection != DomainRejection.None) return new DomainCheck(raw, domain, rejection);
         if (existingCustom.Contains(domain, StringComparer.Ordinal))
             return new DomainCheck(raw, domain, DomainRejection.Duplicate, domain);
+        // Tên con của mục Tuỳ chỉnh đã có, hoặc tên cha của nó: cùng một phạm vi nên báo trùng, kèm mục đã có.
+        var related = existingCustom.FirstOrDefault(c => DomainMatcher.Matches(domain, [c]) || DomainMatcher.Matches(c, [domain]));
+        if (related is not null) return new DomainCheck(raw, domain, DomainRejection.Duplicate, related);
         var parent = enabledCatalog.FirstOrDefault(c => DomainMatcher.Matches(domain, [c]));
         if (parent is not null) return new DomainCheck(raw, domain, DomainRejection.Duplicate, parent);
         if (existingCustom.Count >= MaxCustomDomains) return new DomainCheck(raw, domain, DomainRejection.Limit);
