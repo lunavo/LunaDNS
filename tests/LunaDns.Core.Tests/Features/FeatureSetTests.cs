@@ -81,6 +81,19 @@ public sealed class FeatureSetTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unexpected_start_exception_is_reported_as_a_listener_failure_and_writes_nothing()
+    {
+        _services.FailStart(Feature.DnsRouting, new InvalidOperationException("giả lập"));
+
+        var result = await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Equal(new FeatureResult(Feature.DnsRouting, FeatureOutcome.Failed, FeatureError.ListenerFailed), result);
+        Assert.Empty(_journal.Entries);
+        Assert.Empty(_configurator.Calls);
+        Assert.False(_features.IsEnabled(Feature.DnsRouting));
+    }
+
+    [Fact]
     public async Task Apply_failure_from_other_exception_has_no_detail()
     {
         _configurator.BeforeApply = () => throw new InvalidOperationException("chi tiết nội bộ");
