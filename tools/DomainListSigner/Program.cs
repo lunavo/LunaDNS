@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using LunaDns.Core.Domains;
 
@@ -101,7 +100,7 @@ static int Sign(string pem, string keyId, string source, string output)
         return 1;
     }
     var now = DateTimeOffset.UtcNow;
-    var serial = long.Parse(now.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    var serial = LunaDns.DomainListSigner.SerialNumber.From(now);
     var parsed = DomainListSigning.ReadSource(bytes)!;
     var signed = DomainListSigning.Sign(parsed, serial, now, key, keyId);
     var check = DomainListVerifier.Verify(signed, DomainListKeys.Production, 0);
