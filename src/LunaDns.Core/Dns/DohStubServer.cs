@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using LunaDns.Core.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -22,6 +23,9 @@ public sealed partial class DohStubServer : IAsyncDisposable
     private Socket? _udp;
     private Socket? _tcp;
     private Task _loops = Task.CompletedTask;
+
+    /// <summary>Chỉ cho test: gọi trước mỗi lần chờ gói UDP / kết nối TCP; ném ra thì vòng nghe coi như socket lỗi.</summary>
+    internal Action? FaultHook { get; set; }
 
     private DohStubServer(DnsQueryHandler handler, ILogger logger, int maxUdpInFlight)
     {
@@ -133,14 +137,21 @@ public sealed partial class DohStubServer : IAsyncDisposable
         var buffer = new byte[ushort.MaxValue];
         EndPoint anyRemote = new IPEndPoint(
             LocalEndPoint.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
+        var failures = 0;
         while (true)
         {
             SocketReceiveFromResult received;
             try
             {
+                FaultHook?.Invoke();
                 received = await _udp!.ReceiveFromAsync(buffer, SocketFlags.None, anyRemote, _stop.Token).ConfigureAwait(false);
+                failures = 0;
             }
             catch (Exception) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (ObjectDisposedException)
             {
                 return;
             }
@@ -148,6 +159,13 @@ public sealed partial class DohStubServer : IAsyncDisposable
             {
                 // Windows báo ICMP "port unreachable" của một gói trả lời trước: client đã đi, nghe tiếp.
                 LogUdpReset(_logger);
+                continue;
+            }
+            catch (Exception ex)
+            {
+                // A2: lỗi socket lạ không được giết vòng nghe; nghỉ ngắn rồi nghe tiếp.
+                LogLoopError(_logger, "UDP", ex);
+                if (!await LoopBackoff.WaitAsync(++failures, _stop.Token).ConfigureAwait(false)) return;
                 continue;
             }
             if (!_udpSlots.Wait(0))
@@ -181,16 +199,29 @@ public sealed partial class DohStubServer : IAsyncDisposable
 
     private async Task TcpAcceptLoopAsync()
     {
+        var failures = 0;
         while (true)
         {
             Socket client;
             try
             {
+                FaultHook?.Invoke();
                 client = await _tcp!.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                failures = 0;
             }
             catch (Exception) when (_stop.IsCancellationRequested)
             {
                 return;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                LogLoopError(_logger, "TCP", ex);
+                if (!await LoopBackoff.WaitAsync(++failures, _stop.Token).ConfigureAwait(false)) return;
+                continue;
             }
             if (!_tcpSlots.Wait(0))
             {
@@ -266,6 +297,9 @@ public sealed partial class DohStubServer : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Kết nối TCP lỗi")]
     private static partial void LogTcpFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Lỗi socket ở vòng nghe {Transport} của stub, nghỉ ngắn rồi nghe tiếp")]
+    private static partial void LogLoopError(ILogger logger, string transport, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Vòng nghe của stub đã dừng vì lỗi")]
     private static partial void LogLoopFaulted(ILogger logger, Exception exception);

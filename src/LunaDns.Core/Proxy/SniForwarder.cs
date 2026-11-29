@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using LunaDns.Core.Domains;
+using LunaDns.Core.Net;
 using LunaDns.Core.Tls;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,6 +30,8 @@ public sealed partial class SniForwarder : IAsyncDisposable
     private readonly SemaphoreSlim _slots = new(MaxConnections);
     private Task _loop = Task.CompletedTask;
     private int _active;
+    /// <summary>Chỉ cho test: gọi trước mỗi lần chờ kết nối; ném ra thì vòng nghe coi như socket lỗi.</summary>
+    internal Action? FaultHook { get; set; }
 
     private SniForwarder(Socket listener, SniForwarderOptions options, IUpstreamConnector connector, ILogger logger)
     {
@@ -109,16 +112,30 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     private async Task AcceptLoopAsync()
     {
+        var failures = 0;
         while (true)
         {
             Socket client;
             try
             {
+                FaultHook?.Invoke();
                 client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                failures = 0;
             }
             catch (Exception) when (_stop.IsCancellationRequested)
             {
                 return;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // A2: lỗi socket lạ không được giết vòng nghe; nghỉ ngắn rồi nghe tiếp.
+                LogAcceptFailed(_logger, ex);
+                if (!await LoopBackoff.WaitAsync(++failures, _stop.Token).ConfigureAwait(false)) return;
+                continue;
             }
             if (!_slots.Wait(0))
             {
@@ -209,6 +226,9 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Tunnel PUBG đã đóng")]
     private static partial void LogRelayEnded(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Lỗi socket khi nhận kết nối (listener PUBG), nghỉ ngắn rồi nghe tiếp")]
+    private static partial void LogAcceptFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Vòng nghe của listener PUBG đã dừng vì lỗi")]
     private static partial void LogLoopFaulted(ILogger logger, Exception exception);

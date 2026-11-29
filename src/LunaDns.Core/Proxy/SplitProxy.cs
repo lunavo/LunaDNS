@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using LunaDns.Core.Dns;
 using LunaDns.Core.Domains;
+using LunaDns.Core.Net;
 using LunaDns.Core.Tls;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -27,6 +29,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
     private static readonly byte[] MethodNotAllowed = Status("405 Method Not Allowed");
     private static readonly byte[] HeadTooLarge = Status("431 Request Header Fields Too Large");
     private static readonly byte[] BadGateway = Status("502 Bad Gateway");
+    private static readonly byte[] Unavailable = Status("503 Service Unavailable");
 
     private readonly SplitProxyOptions _options;
     private readonly IUpstreamConnector _connector;
@@ -37,6 +40,8 @@ public sealed partial class SplitProxy : IAsyncDisposable
     private readonly SemaphoreSlim _slots = new(MaxConnections);
     private Task _loop = Task.CompletedTask;
     private int _active;
+    /// <summary>Chỉ cho test: gọi trước mỗi lần chờ kết nối; ném ra thì vòng nghe coi như socket lỗi.</summary>
+    internal Action? FaultHook { get; set; }
 
     private SplitProxy(Socket listener, SplitProxyOptions options, IUpstreamConnector connector, ILogger logger)
     {
@@ -138,25 +143,66 @@ public sealed partial class SplitProxy : IAsyncDisposable
 
     private async Task AcceptLoopAsync()
     {
+        var failures = 0;
         while (true)
         {
             Socket client;
             try
             {
+                FaultHook?.Invoke();
                 client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                failures = 0;
             }
             catch (Exception) when (_stop.IsCancellationRequested)
             {
                 return;
             }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // A2: lỗi socket lạ không được giết vòng nghe; nghỉ ngắn rồi nghe tiếp.
+                LogAcceptFailed(_logger, ex);
+                if (!await LoopBackoff.WaitAsync(++failures, _stop.Token).ConfigureAwait(false)) return;
+                continue;
+            }
             if (!_slots.Wait(0))
             {
                 LogBusy(_logger);
-                client.Dispose();
+                _ = RejectBusyAsync(client);
                 continue;
             }
             client.NoDelay = true;
             _ = ServeAsync(client);
+        }
+    }
+
+    /// <summary>
+    /// A9: hết chỗ thì trả 503 rồi đóng, không đóng im lặng. Gửi xong đóng chiều gửi và đọc nốt phần client đã gửi
+    /// (tối đa nửa giây) để việc đóng socket không gây RST làm mất 503.
+    /// </summary>
+    private static async Task RejectBusyAsync(Socket client)
+    {
+        try
+        {
+            client.NoDelay = true;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            await client.SendAsync(Unavailable, SocketFlags.None, timeout.Token).ConfigureAwait(false);
+            client.Shutdown(SocketShutdown.Send);
+            var scratch = new byte[1024];
+            while (await client.ReceiveAsync(scratch, SocketFlags.None, timeout.Token).ConfigureAwait(false) > 0)
+            {
+            }
+        }
+        catch (Exception)
+        {
+            // Client đã đi hoặc quá hạn: đóng là đủ.
+        }
+        finally
+        {
+            client.Dispose();
         }
     }
 
@@ -246,7 +292,8 @@ public sealed partial class SplitProxy : IAsyncDisposable
         }
         catch (Exception ex) when (!_stop.IsCancellationRequested)
         {
-            LogUpstreamFailed(_logger, host, ex);
+            if (IsResolveFailure(ex)) LogResolveFailed(_logger, host, ex);
+            else LogUpstreamFailed(_logger, host, ex);
             await client.WriteAsync(BadGateway, _stop.Token).ConfigureAwait(false);
             return;
         }
@@ -262,6 +309,10 @@ public sealed partial class SplitProxy : IAsyncDisposable
             await upstream.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>Lỗi ở bước phân giải DoH (chưa tới TCP): <see cref="DohException"/> hoặc không có địa chỉ nào.</summary>
+    internal static bool IsResolveFailure(Exception exception) =>
+        exception is DohException || (exception is IOException && exception.InnerException is null);
 
     /// <summary>
     /// Đọc trọn TLS record đầu tiên của client rồi ghi cắt gói sang máy chủ. Dữ liệu không phải record handshake,
@@ -282,13 +333,16 @@ public sealed partial class SplitProxy : IAsyncDisposable
         if (ended is not null) LogRelayEnded(_logger, ended);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Quá 256 kết nối tới proxy, đóng kết nối mới")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Quá 256 kết nối tới proxy, trả 503 cho kết nối mới")]
     private static partial void LogBusy(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Từ chối CONNECT: host ngoài danh sách domain game hoặc cổng khác 443")]
     private static partial void LogRefused(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Không nối được tới {Host}, trả 502")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Không phân giải được {Host} qua DoH, trả 502")]
+    private static partial void LogResolveFailed(ILogger logger, string host, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Không nối được TCP tới {Host}, trả 502")]
     private static partial void LogUpstreamFailed(ILogger logger, string host, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Kết nối tới proxy lỗi")]
@@ -296,6 +350,9 @@ public sealed partial class SplitProxy : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Tunnel đã đóng")]
     private static partial void LogRelayEnded(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Lỗi socket khi nhận kết nối (proxy), nghỉ ngắn rồi nghe tiếp")]
+    private static partial void LogAcceptFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Vòng nghe của proxy đã dừng vì lỗi")]
     private static partial void LogLoopFaulted(ILogger logger, Exception exception);
