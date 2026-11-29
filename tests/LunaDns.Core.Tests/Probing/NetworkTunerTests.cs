@@ -165,6 +165,62 @@ public class NetworkTunerTests
 
         Assert.Equal(TuneOutcome.NothingWorked, result.Outcome);
         Assert.Equal(DHosts, result.FailingHosts);
+        Assert.Empty(result.SkippedHosts);
+    }
+
+    [Fact]
+    public async Task Steam_passes_and_dead_non_steam_host_is_skipped()
+    {
+        string[] hosts = [.. ProbeTargets.Steam, "www.reddit.com"];
+        _doh.Respond = host => host == "www.reddit.com" ? [] : [Real];
+        IntactOk = _ => false;
+
+        var result = await Create().RunAsync(hosts, Choices, Current, null, CancellationToken.None);
+
+        Assert.Equal(TuneOutcome.Found, result.Outcome);
+        Assert.Equal("www.reddit.com", Assert.Single(result.SkippedHosts));
+        Assert.Empty(result.FailingHosts);
+    }
+
+    [Fact]
+    public async Task Dead_non_steam_host_does_not_force_split_when_steam_is_fine()
+    {
+        string[] hosts = [.. ProbeTargets.Steam, "www.reddit.com"];
+        _doh.Respond = host => host == "www.reddit.com" ? [] : [Real];
+
+        var result = await Create().RunAsync(hosts, Choices, Current, null, CancellationToken.None);
+
+        Assert.Equal(TuneOutcome.SplitNotNeeded, result.Outcome);
+        Assert.Equal("www.reddit.com", Assert.Single(result.SkippedHosts));
+    }
+
+    [Fact]
+    public async Task Steam_host_that_never_passes_is_not_skipped()
+    {
+        string[] hosts = [.. ProbeTargets.Steam, "www.reddit.com"];
+        _doh.Respond = host => host == "steamcommunity.com" ? [] : [Real];
+        IntactOk = _ => false;
+
+        var result = await Create().RunAsync(hosts, Choices, Current, null, CancellationToken.None);
+
+        Assert.Equal(TuneOutcome.NothingWorked, result.Outcome);
+        Assert.Equal("steamcommunity.com", Assert.Single(result.FailingHosts));
+    }
+
+    [Fact]
+    public async Task Candidate_passes_when_a_later_doh_address_answers()
+    {
+        var dead = IPAddress.Parse("198.51.100.1");
+        _doh.Respond = _ => [dead, Real];
+        var tuner = new NetworkTuner(
+            (_, _) => Task.FromResult(Latencies), _system, _ => _doh,
+            _ => new FakeTlsProbe { RespondAsync = (address, _, split, _) => Task.FromResult(split && address.Equals(Real)) },
+            checkTimeout: TimeSpan.FromSeconds(1));
+
+        var result = await tuner.RunAsync(Hosts, Choices, Current, null, CancellationToken.None);
+
+        Assert.Equal(TuneOutcome.Found, result.Outcome);
+        Assert.Equal(Current, result.Candidate);
     }
 
     [Fact]

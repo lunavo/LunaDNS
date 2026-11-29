@@ -56,7 +56,7 @@ public sealed partial class NetworkTuner
         if (choice is null)
         {
             LogDohFailed(_logger);
-            return new TuneResult(TuneOutcome.DohFailed, null, null, ProbeRemedies.None, [], []);
+            return new TuneResult(TuneOutcome.DohFailed, null, null, ProbeRemedies.None, [], [], []);
         }
         LogDohChosen(_logger, choice.Provider);
 
@@ -64,11 +64,15 @@ public sealed partial class NetworkTuner
         var prober = new Prober(_system, _dohResolver(choice.Server), _tls(current), _checkTimeout, _loggers.CreateLogger<Prober>());
         var probe = await prober.RunAsync(hosts, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (probe.All(r => r.Verdict is ProbeVerdict.Ok or ProbeVerdict.DnsPoisoned))
-            return new TuneResult(TuneOutcome.SplitNotNeeded, choice.Provider, current, ProbeAdvisor.Recommend(probe), probe, []);
+        // Host ngoài nhóm Steam mà cả hai lần dò cơ sở đều hỏng thì không chặn kết luận: nếu Steam đạt, bỏ qua và báo.
+        var optional = OptionalHosts(probe);
+        var critical = probe.Where(r => !optional.Contains(r.Host)).ToList();
+        if (critical.All(r => r.Verdict is ProbeVerdict.Ok or ProbeVerdict.DnsPoisoned))
+            return new TuneResult(TuneOutcome.SplitNotNeeded, choice.Provider, current, ProbeAdvisor.Recommend(critical), probe, [],
+                [.. probe.Where(r => optional.Contains(r.Host)).Select(r => r.Host)]);
 
         var candidates = TuneCandidates.Ordered(current);
-        IReadOnlyList<string> fewest = [.. probe.Select(r => r.Host)];
+        IReadOnlyList<string> fewest = [.. critical.Select(r => r.Host)];
         for (var i = 0; i < candidates.Count; i++)
         {
             var candidate = candidates[i];
@@ -76,14 +80,33 @@ public sealed partial class NetworkTuner
             var failing = await FailingHostsAsync(probe, candidate, cancellationToken).ConfigureAwait(false);
             // Bắt tay có thể đổi huỷ thành "lỗi" (IOException → false): kiểm lại để báo Huỷ, không báo NothingWorked.
             cancellationToken.ThrowIfCancellationRequested();
-            LogCandidate(_logger, candidate, failing.Count);
-            if (failing.Count == 0)
+            var criticalFailing = failing.Where(h => !optional.Contains(h)).ToList();
+            LogCandidate(_logger, candidate, criticalFailing.Count);
+            if (criticalFailing.Count == 0)
+            {
+                var skipped = failing;
                 return new TuneResult(TuneOutcome.Found, choice.Provider, candidate,
-                    ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy, [.. probe.Select(Helped)], []);
-            if (failing.Count < fewest.Count) fewest = failing;
+                    ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy,
+                    [.. probe.Select(r => skipped.Contains(r.Host) ? r : Helped(r))], [], skipped);
+            }
+            if (criticalFailing.Count < fewest.Count) fewest = criticalFailing;
         }
-        return new TuneResult(TuneOutcome.NothingWorked, choice.Provider, null, ProbeRemedies.None, probe, fewest);
+        return new TuneResult(TuneOutcome.NothingWorked, choice.Provider, null, ProbeRemedies.None, probe, fewest, []);
     }
+
+    /// <summary>
+    /// Host Unreachable ở lần dò cơ sở (kể cả không có IP DoH) và không thuộc nhóm Steam. Nếu danh sách không có host Steam
+    /// nào thì không loại host nào (không có gì làm chuẩn).
+    /// </summary>
+    private static HashSet<string> OptionalHosts(IReadOnlyList<ProbeResult> probe)
+    {
+        var steam = probe.Where(r => IsSteam(r.Host)).ToList();
+        if (steam.Count == 0) return [];
+        return [.. probe.Where(r => r.Verdict == ProbeVerdict.Unreachable && !IsSteam(r.Host)).Select(r => r.Host)];
+    }
+
+    private static bool IsSteam(string host) =>
+        ProbeTargets.Steam.Contains(host, StringComparer.OrdinalIgnoreCase);
 
     private async Task<IReadOnlyList<string>> FailingHostsAsync(
         IReadOnlyList<ProbeResult> probe, TuneCandidate candidate, CancellationToken cancellationToken)
@@ -95,17 +118,22 @@ public sealed partial class NetworkTuner
 
     private async Task<bool> PassesAsync(ITlsProbe tls, ProbeResult result, CancellationToken cancellationToken)
     {
-        if (result.DohAddresses.Count == 0) return false;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_checkTimeout);
-        try
+        // Đạt nếu một trong tối đa 3 IP DoH bắt tay được (mỗi IP có hạn riêng).
+        foreach (var address in result.DohAddresses.Take(Prober.MaxAddresses))
         {
-            return await tls.HandshakeAsync(result.DohAddresses[0], result.Host, split: true, timeout.Token).ConfigureAwait(false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(_checkTimeout);
+            try
+            {
+                if (await tls.HandshakeAsync(address, result.Host, split: true, timeout.Token).ConfigureAwait(false))
+                    return true;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // quá hạn: thử IP kế
+            }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
+        return false;
     }
 
     /// <summary>Bắt tay nguyên vẹn lỗi nhưng tổ hợp tìm được qua: đó là lọc SNI, không phải "không vào được".</summary>

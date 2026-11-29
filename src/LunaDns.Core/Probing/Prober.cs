@@ -54,7 +54,7 @@ public sealed partial class Prober
     {
         if (doh.Count == 0) return ProbeVerdict.Unreachable;
 
-        if (await HandshakeAsync(doh[0], host, split: false, cancellationToken).ConfigureAwait(false))
+        if (await HandshakeAnyAsync(doh, host, split: false, cancellationToken).ConfigureAwait(false))
         {
             if (system.Count == 0 || blocked) return ProbeVerdict.DnsPoisoned;
             if (system.Any(address => doh.Contains(address))) return ProbeVerdict.Ok;
@@ -65,7 +65,7 @@ public sealed partial class Prober
                 : ProbeVerdict.DnsPoisoned;
         }
 
-        return await HandshakeAsync(doh[0], host, split: true, cancellationToken).ConfigureAwait(false)
+        return await HandshakeAnyAsync(doh, host, split: true, cancellationToken).ConfigureAwait(false)
             ? ProbeVerdict.SniFiltered
             : ProbeVerdict.Unreachable;
     }
@@ -88,6 +88,18 @@ public sealed partial class Prober
             LogResolveFailed(_logger, host, ex);
             return [];
         }
+    }
+
+    /// <summary>Số IP DoH tối đa được thử cho một host (như TcpUpstreamConnector).</summary>
+    internal const int MaxAddresses = 3;
+
+    /// <summary>Đạt nếu một trong tối đa <see cref="MaxAddresses"/> IP đầu bắt tay được; mỗi IP có hạn riêng.</summary>
+    internal async Task<bool> HandshakeAnyAsync(IReadOnlyList<IPAddress> addresses, string host, bool split, CancellationToken cancellationToken)
+    {
+        foreach (var address in addresses.Take(MaxAddresses))
+            if (await HandshakeAsync(address, host, split, cancellationToken).ConfigureAwait(false))
+                return true;
+        return false;
     }
 
     private async Task<bool> HandshakeAsync(IPAddress address, string host, bool split, CancellationToken cancellationToken)

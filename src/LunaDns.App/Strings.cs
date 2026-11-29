@@ -71,6 +71,7 @@ internal static class Strings
     public static string ClearNetworkProfiles => Get(nameof(ClearNetworkProfiles));
     public static string ClearNetworkProfilesTitle => Get(nameof(ClearNetworkProfilesTitle));
     public static string ClearNetworkProfilesText => Get(nameof(ClearNetworkProfilesText));
+    public static string TuneSkippedFormat => Get(nameof(TuneSkippedFormat));
     public static string TuneCancelled => Get(nameof(TuneCancelled));
     public static string TuneFoundNotAppliedFormat => Get(nameof(TuneFoundNotAppliedFormat));
     public static string SettingsSaveFailedFormat => Get(nameof(SettingsSaveFailedFormat));
