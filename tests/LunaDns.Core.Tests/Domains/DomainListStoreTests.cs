@@ -60,4 +60,22 @@ public sealed class DomainListStoreTests : IDisposable
         store.Save(new DomainListStoreData(null, 3, Now));
         Assert.Equal(new DomainListStoreData(null, 3, Now), store.Load());
     }
+
+    [Fact]
+    public void Locked_file_loads_empty_without_throwing()
+    {
+        File.WriteAllText(FilePath, "{}");
+        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(DomainListStoreData.Empty, new DomainListStore(FilePath, Keys).Load());
+    }
+
+    [Fact]
+    public void Corrupt_file_whose_quarantine_fails_loads_empty()
+    {
+        File.WriteAllText(FilePath, "{ not json");
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(DomainListStoreData.Empty, new DomainListStore(FilePath, Keys).Load());
+    }
 }

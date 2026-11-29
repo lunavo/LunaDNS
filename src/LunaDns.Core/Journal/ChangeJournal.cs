@@ -58,26 +58,48 @@ public sealed class ChangeJournal
         lock (_gate)
         {
             var reverted = 0;
+            var skipped = 0;
+            var saveFailed = false;
             var failed = new List<RollbackFailure>();
             for (var i = _entries.Count - 1; i >= 0; i--)
             {
                 var entry = _entries[i];
                 if (!predicate(entry)) continue;
+                // Op lạ (bản mới hơn ghi rồi hạ cấp): không biết hoàn tác thế nào, giữ mục cho bản sau.
+                if (!_reverters.TryGetValue(entry.Op, out var reverter))
+                {
+                    skipped++;
+                    continue;
+                }
                 try
                 {
-                    if (!_reverters.TryGetValue(entry.Op, out var reverter))
-                        throw new KeyNotFoundException($"Không có reverter cho thao tác '{entry.Op}'.");
                     reverter.Revert(entry.Snapshot);
-                    _entries.RemoveAt(i);
-                    _store.Save(_entries);
-                    reverted++;
                 }
                 catch (Exception ex)
                 {
                     failed.Add(new RollbackFailure(entry, ex));
+                    continue;
                 }
+                reverted++;
+                _entries.RemoveAt(i);
+                // Revert đã xong: lỗi lưu không biến nó thành revert hỏng (revert idempotent). Thử lưu lại ở cuối vòng.
+                saveFailed = !TrySave();
             }
-            return new RollbackResult(reverted, failed);
+            if (saveFailed) saveFailed = !TrySave();
+            return new RollbackResult(reverted, failed, skipped, saveFailed);
+        }
+    }
+
+    private bool TrySave()
+    {
+        try
+        {
+            _store.Save(_entries);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

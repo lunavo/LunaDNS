@@ -201,7 +201,7 @@ public sealed partial class FeatureSet : IAsyncDisposable
         {
             service = StartService(feature, port: null);
         }
-        catch (Exception ex) when (ex is DnsStubException or SplitProxyException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogStartFailed(_logger, feature, ex);
             return new(feature, FeatureOutcome.Failed, StartError(feature, ex));
@@ -323,7 +323,15 @@ public sealed partial class FeatureSet : IAsyncDisposable
             if (running.Stopping || !_running.TryGetValue(feature, out var current) || !ReferenceEquals(current, running)) return;
 
             // Giải phóng cổng và DohClient của dịch vụ đã chết trước khi mở lại trên cùng cổng.
-            await running.Service.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await running.Service.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Dịch vụ đã chết có thể ném lúc dọn; không để việc đó giết watchdog trước khi mở lại.
+                LogServiceFaulted(_logger, feature, ex);
+            }
             var port = (running.Service as IRunningProxy)?.Port;
             while (running.Policy.TryRecordRestart())
             {
@@ -335,7 +343,7 @@ public sealed partial class FeatureSet : IAsyncDisposable
                     LogRestarted(_logger, feature);
                     return;
                 }
-                catch (Exception ex) when (ex is DnsStubException or SplitProxyException)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     LogRestartFailed(_logger, feature, ex);
                 }

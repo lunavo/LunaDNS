@@ -1,4 +1,5 @@
-using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 
 namespace LunaDns.Core.Settings;
@@ -9,13 +10,15 @@ public sealed class NetworkProfileStore
     public const int MaxProfiles = 32;
 
     private readonly string _path;
+    private readonly ILogger _logger;
     private readonly object _gate = new();
     private List<NetworkProfile> _profiles;
 
-    public NetworkProfileStore(string path)
+    public NetworkProfileStore(string path, ILogger? logger = null)
     {
         _path = path;
-        _profiles = Load(path);
+        _logger = logger ?? NullLogger.Instance;
+        _profiles = Load(path, _logger);
     }
 
     public IReadOnlyList<NetworkProfile> All
@@ -66,25 +69,23 @@ public sealed class NetworkProfileStore
 
     private void Save(List<NetworkProfile> profiles)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-        var temp = _path + ".tmp";
-        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(profiles, SettingsJsonContext.Default.ListNetworkProfile));
-        File.Move(temp, _path, overwrite: true);
+        AtomicFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(profiles, SettingsJsonContext.Default.ListNetworkProfile));
     }
 
-    private static List<NetworkProfile> Load(string path)
+    private static List<NetworkProfile> Load(string path, ILogger logger)
     {
         if (!File.Exists(path)) return [];
         try
         {
-            var list = JsonSerializer.Deserialize(File.ReadAllBytes(path), SettingsJsonContext.Default.ListNetworkProfile) ?? [];
+            var raw = AtomicFile.TryRead(path, logger);
+            if (raw is null) return [];
+            var list = JsonSerializer.Deserialize(raw, SettingsJsonContext.Default.ListNetworkProfile) ?? [];
             list.RemoveAll(p => p is null || string.IsNullOrEmpty(p.Id) || p.Candidate is null);
             return list;
         }
         catch (JsonException)
         {
-            var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-            File.Move(path, $"{path}.corrupt-{stamp}");
+            AtomicFile.Quarantine(path, logger);
             return [];
         }
     }

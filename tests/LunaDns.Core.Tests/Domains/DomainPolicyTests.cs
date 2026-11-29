@@ -89,6 +89,31 @@ public sealed class DomainPolicyTests
     }
 
     [Fact]
+    public void Check_reports_a_subdomain_of_an_existing_custom_domain_as_duplicate()
+    {
+        var check = DomainPolicy.Check("cdn.reddit.com", ["reddit.com"], []);
+
+        Assert.Equal(DomainRejection.Duplicate, check.Rejection);
+        Assert.Equal("reddit.com", check.Detail);
+    }
+
+    [Fact]
+    public void Check_reports_a_parent_of_an_existing_custom_domain_as_duplicate()
+    {
+        var check = DomainPolicy.Check("reddit.com", ["cdn.reddit.com"], []);
+
+        Assert.Equal(DomainRejection.Duplicate, check.Rejection);
+        Assert.Equal("cdn.reddit.com", check.Detail);
+    }
+
+    [Fact]
+    public void Check_does_not_confuse_a_lookalike_suffix_with_a_subdomain()
+    {
+        Assert.True(DomainPolicy.Check("notreddit.com", ["reddit.com"], []).Ok);
+        Assert.True(DomainPolicy.Check("reddit.com", ["notreddit.com"], []).Ok);
+    }
+
+    [Fact]
     public void Check_enforces_the_limit()
     {
         var full = Enumerable.Range(0, DomainPolicy.MaxCustomDomains).Select(i => $"d{i}.example.org").ToArray();

@@ -203,4 +203,25 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
         store.Save(new AppSettings { RememberPerNetwork = false });
         Assert.False(store.Load().RememberPerNetwork);
     }
+
+    [Fact]
+    public void LockedFile_LoadsDefaultsWithoutThrowing()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, "{}");
+        using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Equal(new AppSettings(), new JsonFileSettingsStore(path).Load());
+    }
+
+    [Fact]
+    public void CorruptFile_WhoseQuarantineFails_StillLoadsDefaults()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, "{ not json");
+        // Mở giữ file (cho đọc, không cho đổi tên) để File.Move ném IOException trên Windows.
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(new AppSettings(), new JsonFileSettingsStore(path).Load());
+    }
 }

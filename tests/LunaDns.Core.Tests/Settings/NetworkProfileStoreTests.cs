@@ -73,4 +73,22 @@ public sealed class NetworkProfileStoreTests : IDisposable
         store.Clear();
         Assert.Empty(new NetworkProfileStore(FilePath).All);
     }
+
+    [Fact]
+    public void LockedFile_StartsEmptyWithoutThrowing()
+    {
+        File.WriteAllText(FilePath, "[]");
+        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Empty(new NetworkProfileStore(FilePath).All);
+    }
+
+    [Fact]
+    public void CorruptFile_WhoseQuarantineFails_StartsEmpty()
+    {
+        File.WriteAllText(FilePath, "{ not json");
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Empty(new NetworkProfileStore(FilePath).All);
+    }
 }

@@ -1,4 +1,6 @@
-using System.Globalization;
+using LunaDns.Core.Settings;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 
 namespace LunaDns.Core.Domains;
@@ -12,21 +14,23 @@ public sealed record DomainListStoreData(DomainListUpdate? Current, long Highest
 /// domain-list.json trong thư mục dữ liệu đã có ACL (spec D4 "Lưu trữ và quyền"). Lúc nạp luôn xác minh lại chữ ký;
 /// sai thì chạy với lớp 1 nhưng vẫn giữ HighestSerial (chống hạ cấp). Ghi: file tạm rồi move, như JsonFileSettingsStore.
 /// </summary>
-public sealed class DomainListStore(string path, IReadOnlyDictionary<string, string> keys)
+public sealed class DomainListStore(string path, IReadOnlyDictionary<string, string> keys, ILogger? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     public DomainListStoreData Load()
     {
         if (!File.Exists(path)) return DomainListStoreData.Empty;
         DomainListFile? file;
         try
         {
-            using var stream = File.OpenRead(path);
-            file = JsonSerializer.Deserialize(stream, DomainListJsonContext.Default.DomainListFile);
+            var raw = AtomicFile.TryRead(path, _logger);
+            if (raw is null) return DomainListStoreData.Empty;
+            file = JsonSerializer.Deserialize(raw, DomainListJsonContext.Default.DomainListFile);
         }
         catch (JsonException)
         {
-            var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-            File.Move(path, $"{path}.corrupt-{stamp}");
+            AtomicFile.Quarantine(path, _logger);
             return DomainListStoreData.Empty;
         }
         if (file is null) return DomainListStoreData.Empty;
@@ -50,10 +54,7 @@ public sealed class DomainListStore(string path, IReadOnlyDictionary<string, str
     public void Save(DomainListStoreData data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var file = new DomainListFile(data.Current is { } c ? Convert.ToBase64String(c.File) : null, data.HighestSerial, data.CheckedAt);
-        var temp = path + ".tmp";
-        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(file, DomainListJsonContext.Default.DomainListFile));
-        File.Move(temp, path, overwrite: true);
+        AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(file, DomainListJsonContext.Default.DomainListFile));
     }
 }

@@ -110,6 +110,36 @@ public sealed class FeatureSetWatchdogTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unexpected_exception_while_restarting_counts_as_a_failed_restart_and_the_watchdog_survives()
+    {
+        await _features.EnableAsync(Feature.DnsRouting);
+        _services.FailStart(Feature.DnsRouting, new InvalidOperationException("giả lập"), once: true);
+
+        _services.Latest(Feature.DnsRouting).Crash();
+        await Eventually.TrueAsync(() => _services.Starts(Feature.DnsRouting) == 2);
+
+        // Lần mở lại đầu ném lỗi lạ, lần hai được: tính năng vẫn chạy và watchdog vẫn canh dịch vụ mới.
+        Assert.True(_features.IsEnabled(Feature.DnsRouting));
+        await CrashAndWaitForRestartAsync(Feature.DnsRouting);
+        Assert.True(_features.IsEnabled(Feature.DnsRouting));
+    }
+
+    [Fact]
+    public async Task Unexpected_exception_on_every_restart_stops_the_feature_and_reports_it()
+    {
+        await _features.EnableAsync(Feature.DnsRouting);
+        _services.FailStart(Feature.DnsRouting, new InvalidOperationException("giả lập"));
+        var stopped = ObserveStopped();
+
+        _services.Latest(Feature.DnsRouting).Crash();
+        var args = await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Feature.DnsRouting, args.Feature);
+        Assert.False(_features.IsEnabled(Feature.DnsRouting));
+        Assert.Empty(_journal.Entries);
+    }
+
+    [Fact]
     public async Task Disable_does_not_trigger_a_restart()
     {
         await _features.EnableAsync(Feature.DnsRouting);
