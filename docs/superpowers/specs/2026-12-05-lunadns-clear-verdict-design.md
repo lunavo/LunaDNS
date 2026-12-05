@@ -45,6 +45,8 @@ Quy ước chung như đợt 0.12.0: test đỏ trước xanh sau; chuỗi trong
 - Icon khay vẫn theo `OverallState` (không đổi trong đợt này).
 - Tiêu chí: test `VerdictCard.From` phủ đủ 8 dòng bảng; test câu của dòng "Bị lọc SNI" không còn xuất hiện khi K1 `Through`.
 
+Cập nhật 06/12 (sau review): thêm `RouteVerdict.NeedsSniProxy` (chỉ bật DNS mà bắt tay TLS thường tới IP hệ thống hỏng ⇒ thẻ "cần bật thêm Proxy SNI" + nút Bật Proxy SNI), `ProxyUnverified` (proxy bật nhưng không biết cổng, vd daemon macOS cũ), trạng thái Unreachable (Steam hỏng cả khi né chặn ⇒ "Vẫn không vào được?"), "Nhóm Steam đang tắt" (K1 không chạy). DoH lỗi ⇒ K1 không kết luận DnsNotRouted. Chỉ 503 là ProxyBusy; im lặng/hết hạn ở bước proxy ⇒ ProxyFailed. Thẻ nằm đầu khu Kiểm tra, dưới banner.
+
 ## K3. Mỗi lúc một banner (App)
 
 - `BannerQueue`: một khe hiển thị theo ưu tiên: lỗi khởi động/thông báo lỗi > mạng mới bị chặn > bật lại tính năng > có bản mới > thông báo thường. Banner thấp hơn gộp thành nút "+N thông báo" mở danh sách. Đóng banner đang hiện ⇒ banner kế lên.
