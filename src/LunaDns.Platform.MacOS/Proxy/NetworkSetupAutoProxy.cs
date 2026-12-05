@@ -195,13 +195,18 @@ public sealed partial class NetworkSetupAutoProxy(IProcessRunner runner, ILogger
         var result = runner.Run(Tool, arguments);
         // networksetup có khi trả mã 0 nhưng in "** Error"; coi cả hai là lỗi.
         if (result.ExitCode == 0 && !result.Output.Contains("** Error", StringComparison.Ordinal)) return result.Output;
-        var denied = result.Output.Contains("requires admin", StringComparison.OrdinalIgnoreCase)
-            || result.Output.Contains("root", StringComparison.OrdinalIgnoreCase);
+        var denied = IsAccessDenied(result.ExitCode, result.Output);
         throw new ConfiguratorException(denied ? ConfiguratorError.AccessDenied : ConfiguratorError.Other,
             denied
                 ? "Không có quyền đổi proxy hệ thống. LunaDNS cần chạy bằng quyền quản trị (sudo)."
                 : $"networksetup {arguments[0]} lỗi: {result.Output.Trim()}");
     }
+
+    /// <summary>networksetup không đủ quyền trả mã 14 kèm "requires admin privileges". Không dò chữ "root" trơn: tên service (như "Rootless Wi-Fi") có thể chứa nó (E7).</summary>
+    internal static bool IsAccessDenied(int exitCode, string output) =>
+        exitCode == PermissionExitCode || PermissionMessage().IsMatch(output);
+
+    private const int PermissionExitCode = 14;
 
     private static IReadOnlyList<ServiceAutoProxy> EnsureSnapshot(AutoProxySnapshot snapshot)
     {
@@ -212,6 +217,9 @@ public sealed partial class NetworkSetupAutoProxy(IProcessRunner runner, ILogger
             throw new ArgumentException("Snapshot proxy không trỏ về máy này.", nameof(snapshot));
         return snapshot.Services;
     }
+
+    [GeneratedRegex(@"requires (admin|root)|must be (run as )?(root|admin)|operation not permitted|permission denied", RegexOptions.IgnoreCase)]
+    private static partial Regex PermissionMessage();
 
     [GeneratedRegex(@"^\((\d+|\*)\)\s+(.+)$")]
     private static partial Regex ServiceHeader();
