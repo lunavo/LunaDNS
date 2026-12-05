@@ -1331,12 +1331,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     internal static bool ShouldApplyTuning(ControllerAvailability availability, FeatureStatus status) =>
         availability == ControllerAvailability.Local ? status.DnsRouting || status.SniProxy : availability == ControllerAvailability.DaemonRunning;
 
-    /// <summary>D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Lỗi áp thì báo, settings vẫn đã lưu.</summary>
+    /// <summary>
+    /// D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Chỉ áp bản đã lưu, không ghi ngược settings (xem
+    /// <see cref="AppServices.ApplySavedTuningAsync"/>). Lỗi áp thì báo, settings vẫn đã lưu.
+    /// </summary>
     private async Task ApplyTuningLiveAsync(CancellationToken cancellationToken)
     {
-        var settings = _services.Settings;
-        var result = await Task.Run(() => _services.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate()), cancellationToken)
-            .ConfigureAwait(false);
+        var result = await Task.Run(_services.ApplySavedTuningAsync, cancellationToken).ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
             NotifyTuningSettingsChanged();

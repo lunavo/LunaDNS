@@ -232,6 +232,17 @@ internal sealed partial class AppServices : IAsyncDisposable
         return result.Success || restoreError is null ? result : result with { Message = $"{result.Message} {restoreError}" };
     }
 
+    /// <summary>
+    /// D1 áp nóng sau khi người dùng chỉnh: settings đã lưu lúc chỉnh (luồng UI), ở đây chỉ đẩy bản đang lưu xuống FeatureSet
+    /// (Windows) hoặc daemon (macOS) và KHÔNG ghi lại settings.json. Ghi lại sau khi chờ câu trả lời sẽ đè chỉnh tay mới hơn
+    /// (50 → 80 trong lúc áp 50) và ghi settings từ luồng nền. Lỗi áp thì báo; settings giữ bản người dùng chọn.
+    /// </summary>
+    public Task<TuningApplyResult> ApplySavedTuningAsync()
+    {
+        var settings = Settings;
+        return Features.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate());
+    }
+
     /// <summary>Lưu settings.json; lỗi ghi file thì trả lời cho người dùng thay vì ném (Settings giữ nguyên).</summary>
     private bool TrySaveSettings(AppSettings settings, out string? error)
     {
