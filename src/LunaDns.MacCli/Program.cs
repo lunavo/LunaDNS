@@ -16,24 +16,36 @@ using Microsoft.Extensions.Logging;
 //  - Không cài: sudo lunadns run, giữ Terminal mở.
 const int Ok = 0, Pending = 1, BadArgs = 2;
 
-var command = args.Length > 0 ? args[0] : "help";
-var options = args.Skip(1).ToHashSet(StringComparer.Ordinal);
+var parsed = CliParser.Parse(args);
 var version = typeof(Engine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
-return command switch
+return parsed.Verb switch
 {
-    "on" => await OnAsync(options.Contains("--proxy"), options.Contains("--allow-proxy-override")),
-    "off" => await SendAsync(new DaemonRequest(DaemonProtocol.DisableAll)),
-    "auto-resume" when args.Length == 2 && args[1] is "on" or "off" =>
-        await SendAsync(new DaemonRequest(DaemonProtocol.SetAutoResume, Enabled: args[1] == "on")),
-    "status" => await StatusAsync(),
-    "run" => await RunAsync(options.Contains("--proxy"), options.Contains("--allow-proxy-override")),
-    "daemon" => await DaemonAsync(version),
-    "cleanup" => Cleanup(),
-    "install" => await InstallAsync(),
-    "uninstall" => await UninstallAsync(),
-    "help" or "--help" or "-h" => Help(Ok),
-    _ => Help(BadArgs),
+    CliVerb.On => await OnAsync(parsed.Proxy, parsed.AllowProxyOverride),
+    CliVerb.Off => await SendAsync(new DaemonRequest(DaemonProtocol.DisableAll)),
+    CliVerb.AutoResume => await SendAsync(new DaemonRequest(DaemonProtocol.SetAutoResume, Enabled: parsed.Enabled)),
+    CliVerb.Status => await StatusAsync(),
+    CliVerb.Run => await RunAsync(parsed.Proxy, parsed.AllowProxyOverride),
+    CliVerb.Daemon => await DaemonAsync(version),
+    CliVerb.Cleanup => Cleanup(),
+    CliVerb.Install => await InstallAsync(),
+    CliVerb.Uninstall => await UninstallAsync(),
+    CliVerb.Version => PrintVersion(version),
+    CliVerb.Help => Help(Ok),
+    _ => Invalid(parsed.Error),
 };
+
+static int PrintVersion(string version)
+{
+    Console.WriteLine($"lunadns {version}");
+    return Ok;
+}
+
+static int Invalid(string? error)
+{
+    Console.Error.WriteLine(error ?? "Lệnh không hợp lệ.");
+    Console.Error.WriteLine("Chạy 'lunadns --help' để xem các lệnh.");
+    return BadArgs;
+}
 
 static int Help(int code)
 {
@@ -55,6 +67,8 @@ static int Help(int code)
           sudo lunadns run [--proxy] [--allow-proxy-override]
                                  Như "on" nhưng chạy tới khi Ctrl+C.
           sudo lunadns cleanup   Hoàn tác mọi thay đổi còn trong journal.
+
+          lunadns --version      In phiên bản.
 
         Mã thoát: 0 xong, 1 còn việc chưa xong (xem log), 2 tham số sai hoặc thiếu quyền.
         """);
