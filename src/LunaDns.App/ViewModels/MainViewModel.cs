@@ -773,6 +773,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _tuningCoalescer.Dispose();
         _services.Features.FeatureStopped -= OnFeatureStopped;
         _watcher?.Dispose();
+        _profiles?.Dispose();
     }
 
     public void Dispose()
@@ -781,6 +782,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _disposed = true;
         _lifetime.Dispose();
         DomainList.Dispose();
+        _profiles?.Dispose();
     }
 
     private void RaiseTuneCommands()

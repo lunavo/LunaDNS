@@ -11,9 +11,14 @@ namespace LunaDns.App.NetworkProfiles;
 /// <summary>
 /// Hồ sơ theo mạng (spec 2026-11-28). Chạy trên luồng UI. Mạng có hồ sơ: áp tổ hợp đã lưu. Mạng mới hoặc hồ sơ cũ (Stale):
 /// Kiểm tra ngầm nhóm Steam, đạt thì lưu, bị chặn thì hiện banner. Đang bận thì bỏ lượt, chạy lại khi hết bận.
+/// <see cref="Dispose"/> (khi thoát app) huỷ hẹn giờ kiểm lại và lượt kiểm tra kết nối đang chạy.
 /// </summary>
 internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore store, INetworkProfileHost host, TimeProvider time, ILogger logger)
+    : IDisposable
 {
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _connectivity;
+    private bool _disposed;
     private CancellationTokenSource? _run;
     private NetworkId? _handled;
     private bool _applied;
@@ -52,8 +57,10 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     public Task OnNetworkChangedAsync(NetworkSnapshot? snapshot)
     {
+        if (_disposed) return Task.CompletedTask;
         _run?.Cancel();
         CancelRecheck();
+        CancelConnectivity();
         _handled = null;
         Network = snapshot;
         _applied = false;
@@ -64,9 +71,20 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     public Task OnBusyEndedAsync() => Network?.Id == _handled || _recheck is not null ? Task.CompletedTask : HandleAsync();
 
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _run?.Cancel();
+        CancelRecheck();
+        CancelConnectivity();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
     private async Task HandleAsync()
     {
-        if (Network is not { } net || !host.RememberPerNetwork || !(host.Status.DnsRouting || host.Status.SniProxy)) return;
+        if (_disposed || Network is not { } net || !host.RememberPerNetwork || !(host.Status.DnsRouting || host.Status.SniProxy)) return;
         if (host.IsBusy) return; // OnBusyEndedAsync chạy lại
         // Đánh dấu trước khi chạy: MainViewModel gọi OnBusyEndedAsync ngay khi RunBusyAsync xong, trước khi lượt này chạy tiếp.
         // Lượt bị huỷ thì OnNetworkChangedAsync đã xoá _handled; lượt lỗi thì chờ lần đổi mạng sau, không thử lại liên tục.
@@ -128,7 +146,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
     public async Task OnCheckCompletedAsync(IReadOnlyList<ProbeResult> results)
     {
         ArgumentNullException.ThrowIfNull(results);
-        if (Network is not { } net || !host.RememberPerNetwork) return;
+        if (_disposed || Network is not { } net || !host.RememberPerNetwork) return;
         // Người dùng bỏ nhóm Steam ở khu Tên miền: lần Kiểm tra này không nói gì về Steam, không được coi là bị chặn.
         if (!results.Any(r => ProbeTargets.Steam.Contains(r.Host, StringComparer.OrdinalIgnoreCase))) return;
         // Kiểm tra của người dùng đã trả lời cho mạng này: hết bận thì không Kiểm tra ngầm lại (lúc mở app hai việc trùng nhau).
@@ -148,9 +166,10 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
             return;
         }
         // D7: chưa ra được Internet (captive portal, Wi-Fi chưa đăng nhập) thì không kết luận "bị chặn Steam".
-        if (await host.CheckConnectivityAsync(CancellationToken.None) != ConnectivityState.Online)
+        // Đổi mạng hoặc thoát app thì huỷ lượt kiểm tra kết nối, không kết luận gì.
+        if (await CheckConnectivityAsync() is not { } connectivity || Network?.Id != net.Id) return;
+        if (connectivity != ConnectivityState.Online)
         {
-            if (Network?.Id != net.Id) return;
             ShowBlocked = false;
             _handled = null; // lượt này chưa trả lời được gì; lượt kiểm lại phải được chạy
             LogNotConnected(logger, net.Id.Short);
@@ -161,6 +180,40 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
         ShowBlocked = true;
         LogBlocked(logger, net.Id.Short);
+    }
+
+    /// <summary>Null khi lượt kiểm tra bị huỷ (đổi mạng, thoát app).</summary>
+    private async Task<ConnectivityState?> CheckConnectivityAsync()
+    {
+        if (_disposed) return null;
+        var source = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var previous = Interlocked.Exchange(ref _connectivity, source);
+        previous?.Cancel();
+        try
+        {
+            return await host.CheckConnectivityAsync(source.Token);
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _connectivity, null, source);
+            source.Dispose();
+        }
+    }
+
+    private void CancelConnectivity()
+    {
+        try
+        {
+            Interlocked.Exchange(ref _connectivity, null)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Lượt kiểm tra vừa xong và đã dọn nguồn huỷ: không còn gì để huỷ.
+        }
     }
 
     private void CancelRecheck()

@@ -405,6 +405,56 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task Dispose_CancelsPendingRecheck()
+    {
+        _host.Connectivity = ConnectivityState.Offline;
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        Assert.Single(_host.ProbeCalls);
+
+        _coordinator.Dispose();
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await Task.Delay(50);
+
+        Assert.Single(_host.ProbeCalls);
+    }
+
+    [Fact]
+    public async Task NetworkChange_CancelsRunningConnectivityCheck_WithoutVerdict()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.HoldConnectivity = new TaskCompletionSource();
+        var check = _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.ConnectivityTokens);
+        Assert.True(_host.ConnectivityTokens[0].CanBeCanceled);
+
+        _host.HoldConnectivity = null;
+        _host.NextProbe = All(ProbeVerdict.Ok);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(_host.ConnectivityTokens[0].IsCancellationRequested);
+        Assert.False(_coordinator.ShowBlocked);
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+    }
+
+    [Fact]
+    public async Task Dispose_CancelsRunningConnectivityCheck()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.HoldConnectivity = new TaskCompletionSource();
+        var check = _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        _coordinator.Dispose();
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(_host.ConnectivityTokens.Single().IsCancellationRequested);
+        Assert.False(_coordinator.ShowBlocked);
+    }
+
+    [Fact]
     public async Task StillBlockedWhenOnline_ShowsBanner_AndMarksStale()
     {
         Save(Home, DohProvider.Google, Mid);
@@ -435,10 +485,15 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         public ConnectivityState Connectivity { get; set; } = ConnectivityState.Online;
         public int ConnectivityCalls { get; private set; }
 
-        public Task<ConnectivityState> CheckConnectivityAsync(CancellationToken cancellationToken)
+        public TaskCompletionSource? HoldConnectivity { get; set; }
+        public List<CancellationToken> ConnectivityTokens { get; } = [];
+
+        public async Task<ConnectivityState> CheckConnectivityAsync(CancellationToken cancellationToken)
         {
             ConnectivityCalls++;
-            return Task.FromResult(Connectivity);
+            ConnectivityTokens.Add(cancellationToken);
+            if (HoldConnectivity is { } hold) await hold.Task.WaitAsync(cancellationToken);
+            return Connectivity;
         }
 
         public bool RememberPerNetwork => Remember;
