@@ -51,6 +51,9 @@ internal sealed class FakeNetworkSetup : IProcessRunner
     /// <summary>-listnetworkserviceorder lỗi (giả lập networksetup hỏng).</summary>
     public bool FailList { get; set; }
 
+    /// <summary>-getautoproxyurl của các service này lỗi (service vừa bị đổi tên hay gỡ giữa chừng).</summary>
+    public HashSet<string> FailGet { get; } = new(StringComparer.Ordinal);
+
     public ProcessResult Run(string fileName, IReadOnlyList<string> arguments)
     {
         Calls.Add(fileName + " " + string.Join(' ', arguments));
@@ -63,6 +66,8 @@ internal sealed class FakeNetworkSetup : IProcessRunner
             case "-listnetworkserviceorder":
                 return new ProcessResult(0, ServiceOrder + string.Concat(_extra.Select((e, i) =>
                     $"({4 + i}) {e.Name}\n(Hardware Port: Test, Device: {e.Device})\n\n")));
+            case "-getautoproxyurl" when FailGet.Contains(arguments[1]):
+                return new ProcessResult(4, "** Error: giả lập");
             case "-getautoproxyurl":
                 var (url, enabled) = Auto[arguments[1]];
                 return new ProcessResult(0, $"URL: {url ?? "(null)"}\nEnabled: {(enabled ? "Yes" : "No")}\n");

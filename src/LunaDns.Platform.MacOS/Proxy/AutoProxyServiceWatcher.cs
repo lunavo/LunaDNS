@@ -52,27 +52,48 @@ public sealed partial class AutoProxyServiceWatcher(FeatureSet features, Network
         }
         var current = await Task.Run(() => proxy.ListServices(), cancellationToken).ConfigureAwait(false);
         _known?.IntersectWith(current); // service biến mất rồi quay lại có thể đã mất cấu hình: coi như mới
-        // Lần đầu thấy proxy bật: mọi service đang dùng PAC của LunaDNS là phần của lần bật này.
-        _known ??= [.. await Task.Run(() => proxy.ServicesUsingLunaDnsPac(), cancellationToken).ConfigureAwait(false)];
+        // Lần đầu thấy proxy bật: mọi service mang URL PAC của LunaDNS, kể cả đang tắt (người dùng vừa tắt tay), là phần của
+        // lần bật này; không được bật lại PAC người dùng đã tắt.
+        _known ??= [.. await Task.Run(() => proxy.ServicesWithLunaDnsPacUrl(), cancellationToken).ConfigureAwait(false)];
         var added = current.Where(s => !_known.Contains(s)).ToList();
         if (added.Count == 0) return 0;
 
-        var applied = 0;
-        await features.RunIfEnabledAsync(Feature.SniProxy, (changes, service) =>
+        var applied = new List<string>();
+        try
         {
-            if (service is not IRunningProxy running) return;
-            var snapshot = proxy.PlanAdditional(running.PacUrl, added);
-            if (snapshot is null) return;
-            changes.AddAutoProxyServices(FeatureKeys.SniProxy, snapshot);
-            applied = snapshot.Services!.Count;
-            LogApplied(_logger, string.Join(", ", snapshot.Services.Select(s => s.Service)));
-        }, cancellationToken).ConfigureAwait(false);
-        foreach (var service in added) _known.Add(service); // kể cả service bị bỏ qua: không ghi log lại mỗi 30 giây
-        return applied;
+            await features.RunIfEnabledAsync(Feature.SniProxy, (changes, service) =>
+            {
+                if (service is not IRunningProxy running) return;
+                // Từng service một: một service lỗi (vừa đổi tên, networksetup trả lỗi) không chặn các service khác.
+                foreach (var name in added)
+                {
+                    try
+                    {
+                        if (proxy.PlanAdditional(running.PacUrl, [name]) is not { } snapshot) continue;
+                        changes.AddAutoProxyServices(FeatureKeys.SniProxy, snapshot);
+                        applied.Add(name);
+                    }
+                    catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                    {
+                        LogServiceFailed(_logger, name, ex);
+                    }
+                }
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Kể cả service bị bỏ qua hay lỗi: không thử lại, không ghi thêm mục journal và log mỗi 30 giây.
+            foreach (var service in added) _known.Add(service);
+        }
+        if (applied.Count > 0) LogApplied(_logger, string.Join(", ", applied));
+        return applied.Count;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Dịch vụ mạng mới xuất hiện khi Proxy SNI đang bật; đã đặt PAC cho: {Services}.")]
     private static partial void LogApplied(ILogger logger, string services);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Không đặt được PAC cho dịch vụ mạng mới {Service}; bỏ qua tới khi dịch vụ xuất hiện lại.")]
+    private static partial void LogServiceFailed(ILogger logger, string service, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Quét dịch vụ mạng lỗi; thử lại sau.")]
     private static partial void LogScanFailed(ILogger logger, Exception exception);

@@ -104,6 +104,30 @@ public sealed partial class NetworkSetupAutoProxy(IProcessRunner runner, ILogger
             && Uri.TryCreate(u, UriKind.Absolute, out var url) && url.IsLoopback && url.AbsolutePath == "/proxy.pac")];
 
     /// <summary>
+    /// E3: service mang URL PAC của LunaDNS dù đang bật hay tắt (người dùng tắt tay sau khi bật Proxy SNI). Service đọc lỗi cũng
+    /// tính vào (không biết thì không đụng tới).
+    /// </summary>
+    public IReadOnlyList<string> ServicesWithLunaDnsPacUrl()
+    {
+        List<string> found = [];
+        foreach (var service in ListServices())
+        {
+            try
+            {
+                if (GetAutoProxy(service).Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.IsLoopback
+                    && parsed.AbsolutePath == "/proxy.pac")
+                    found.Add(service);
+            }
+            catch (ConfiguratorException ex)
+            {
+                LogServiceUnreadable(_logger, service, ex);
+                found.Add(service);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
     /// Quét dọn (spec F7): service (kể cả service đang tắt) còn bật PAC đúng địa chỉ LunaDNS ghi
     /// (<c>http://127.0.0.1:&lt;18080–18090&gt;/proxy.pac</c>) mà <paramref name="coveredUrls"/> không giữ thì tắt auto-proxy.
     /// URL cũ của người dùng đã mất cùng journal nên trả về "tắt" (máy đi thẳng). Trả số service đã tắt.
@@ -229,6 +253,9 @@ public sealed partial class NetworkSetupAutoProxy(IProcessRunner runner, ILogger
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Auto-proxy của service {Service} đã bị đổi sau khi LunaDNS bật; giữ nguyên.")]
     private static partial void LogChangedByOther(ILogger logger, string service);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Không đọc được auto-proxy của service {Service}; coi như đã có, không đụng tới.")]
+    private static partial void LogServiceUnreadable(ILogger logger, string service, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Dịch vụ mạng mới {Service} đã có cấu hình proxy riêng; không đặt PAC của LunaDNS.")]
     private static partial void LogSkippedForeign(ILogger logger, string service);
