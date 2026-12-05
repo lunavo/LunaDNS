@@ -1230,8 +1230,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     private async Task UninstallAppAsync()
     {
-        var uninstaller = Path.Combine(AppContext.BaseDirectory, "unins000.exe");
-        if (await _maintenance.UninstallAsync(uninstaller).ConfigureAwait(true)) await _quit().ConfigureAwait(true);
+        var service = PlatformInfo.ServiceUninstaller();
+        var done = service is null
+            ? await _maintenance.UninstallAsync(Path.Combine(AppContext.BaseDirectory, "unins000.exe")).ConfigureAwait(true)
+            : await _maintenance.UninstallServiceAsync(service).ConfigureAwait(true);
+        if (done) await _quit().ConfigureAwait(true);
     }
 
     private Task DismissMessageAsync()

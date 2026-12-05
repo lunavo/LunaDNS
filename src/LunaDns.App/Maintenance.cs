@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 
@@ -51,5 +52,20 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell)
         if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
         shell.StartProcess(uninstallerPath);
         return true;
+    }
+
+    /// <summary>
+    /// macOS: gỡ dịch vụ nền và dữ liệu qua <paramref name="uninstall"/> (osascript, hỏi mật khẩu). true khi đã gỡ: bên gọi thoát app.
+    /// Người dùng huỷ hộp mật khẩu thì im lặng; lỗi khác thì báo và giữ app mở.
+    /// </summary>
+    public async Task<bool> UninstallServiceAsync(Func<Task<ServiceInstallResult>> uninstall)
+    {
+        ArgumentNullException.ThrowIfNull(uninstall);
+        if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
+        var result = await uninstall().ConfigureAwait(true);
+        if (result.Success) return true;
+        if (!result.Cancelled)
+            await prompts.InformAsync(Strings.UninstallConfirmTitle, Strings.Format(nameof(Strings.UninstallFailedFormat), result.Output)).ConfigureAwait(true);
+        return false;
     }
 }

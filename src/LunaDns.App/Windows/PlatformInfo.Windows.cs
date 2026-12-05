@@ -13,6 +13,8 @@ internal static partial class PlatformInfo
 
     public static partial bool SupportsCustomDoh() => true;
 
+    public static partial Func<Task<Features.ServiceInstallResult>>? ServiceUninstaller() => null;
+
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {
         ArgumentNullException.ThrowIfNull(services);

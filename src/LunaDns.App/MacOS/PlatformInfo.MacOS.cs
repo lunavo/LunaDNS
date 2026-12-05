@@ -7,11 +7,16 @@ namespace LunaDns.App;
 
 internal static partial class PlatformInfo
 {
-    public static partial bool CanUninstall() => false;
+    public static partial bool CanUninstall() => true;
 
     public static partial bool HasAdvancedSettings() => true;
 
     public static partial bool SupportsCustomDoh() => false;
+
+    public static partial Func<Task<Features.ServiceInstallResult>>? ServiceUninstaller() =>
+        async () => DaemonSetup.FindCli(AppContext.BaseDirectory) is { } cli
+            ? await new DaemonSetup().UninstallAsync(cli).ConfigureAwait(true)
+            : new Features.ServiceInstallResult(false, false, Strings.ServiceCliMissing);
 
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {

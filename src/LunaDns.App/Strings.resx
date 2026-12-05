@@ -74,6 +74,8 @@
   <data name="UninstallHint_Mac" xml:space="preserve"><value>Gỡ bằng lệnh sudo lunadns uninstall trong Terminal. Xem hướng dẫn mục 9.</value></data>
   <data name="UninstallConfirmTitle" xml:space="preserve"><value>Gỡ LunaDNS</value></data>
   <data name="UninstallConfirmMessage" xml:space="preserve"><value>LunaDNS sẽ tắt mọi tính năng, khôi phục cấu hình mạng rồi mở trình gỡ cài đặt. Tiếp tục?</value></data>
+  <data name="UninstallConfirmMessage_Mac" xml:space="preserve"><value>LunaDNS sẽ tắt mọi tính năng, khôi phục cấu hình mạng và gỡ dịch vụ nền cùng dữ liệu của nó (macOS hỏi mật khẩu quản trị), rồi thoát. Sau đó kéo LunaDNS.app vào Thùng rác. Tiếp tục?</value></data>
+  <data name="UninstallFailedFormat" xml:space="preserve"><value>Gỡ khỏi máy lỗi: {0}</value></data>
   <data name="DiagnosticsRunning" xml:space="preserve"><value>Đang ghi báo cáo…</value></data>
   <data name="ReportSavedFormat" xml:space="preserve"><value>Đã lưu báo cáo: {0}</value></data>
   <data name="ReportFailedFormat" xml:space="preserve"><value>Không ghi được báo cáo: {0}</value></data>
