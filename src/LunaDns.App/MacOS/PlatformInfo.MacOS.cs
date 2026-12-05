@@ -11,6 +11,9 @@ internal static partial class PlatformInfo
 
     public static partial bool HasAdvancedSettings() => false;
 
+    public static partial IAutostart CreateAutostart(AppPaths paths) =>
+        new LaunchAgentAutostart(LaunchAgentAutostart.DefaultPlistPath(), Environment.ProcessPath ?? string.Empty);
+
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {
         ArgumentNullException.ThrowIfNull(services);

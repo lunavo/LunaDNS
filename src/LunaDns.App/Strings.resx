@@ -111,6 +111,9 @@
   <data name="TrayStatusFormat" xml:space="preserve"><value>DNS: {0} · Proxy SNI: {1}</value></data>
   <data name="TrayStateOn" xml:space="preserve"><value>bật</value></data>
   <data name="TrayStateOff" xml:space="preserve"><value>tắt</value></data>
+  <data name="AutostartSwitch" xml:space="preserve"><value>Tự chạy khi đăng nhập</value></data>
+  <data name="AutostartHint" xml:space="preserve"><value>Mở LunaDNS xuống khay khi bạn đăng nhập (sau khoảng 10 giây). Tắt thì không tạo gì thêm trên máy.</value></data>
+  <data name="AutostartStale" xml:space="preserve"><value>Đường dẫn cũ, bật lại để sửa.</value></data>
   <data name="TrayQuit" xml:space="preserve"><value>Thoát &amp; khôi phục</value></data>
   <data name="ConfirmYes" xml:space="preserve"><value>Đồng ý</value></data>
   <data name="ConfirmNo" xml:space="preserve"><value>Huỷ</value></data>

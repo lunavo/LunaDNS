@@ -1,0 +1,88 @@
+using System.Xml.Linq;
+using LunaDns.Platform.Windows.Install;
+
+namespace LunaDns.Platform.Windows.Tests.Install;
+
+public sealed class AutostartTaskDefinitionTests
+{
+    private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+    private const string Exe = @"C:\Program Files\LunaDNS\LunaDNS.exe";
+    private const string Sid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+
+    private static XElement Root() => XDocument.Parse(AutostartTaskDefinition.BuildXml(Exe, Sid)).Root!;
+
+    [Fact]
+    public void Task_lives_under_the_LunaDNS_folder()
+    {
+        Assert.Equal(@"\LunaDNS\Autostart", AutostartTaskDefinition.TaskName);
+    }
+
+    [Fact]
+    public void Declares_utf16_for_schtasks()
+    {
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"UTF-16\"?>", AutostartTaskDefinition.BuildXml(Exe, Sid));
+    }
+
+    [Fact]
+    public void Logon_trigger_is_for_the_current_user_only_and_delayed_ten_seconds()
+    {
+        var trigger = Root().Element(Ns + "Triggers")!.Elements().Single();
+
+        Assert.Equal("LogonTrigger", trigger.Name.LocalName);
+        Assert.Equal(Sid, trigger.Element(Ns + "UserId")!.Value);
+        Assert.Equal("PT10S", trigger.Element(Ns + "Delay")!.Value);
+        Assert.Equal("true", trigger.Element(Ns + "Enabled")!.Value);
+    }
+
+    [Fact]
+    public void Runs_elevated_in_the_interactive_session_without_uac_prompt()
+    {
+        var principal = Root().Element(Ns + "Principals")!.Element(Ns + "Principal")!;
+
+        Assert.Equal(Sid, principal.Element(Ns + "UserId")!.Value);
+        Assert.Equal("InteractiveToken", principal.Element(Ns + "LogonType")!.Value);
+        Assert.Equal("HighestAvailable", principal.Element(Ns + "RunLevel")!.Value);
+    }
+
+    [Fact]
+    public void Has_no_time_limit_and_ignores_a_second_instance()
+    {
+        var settings = Root().Element(Ns + "Settings")!;
+
+        Assert.Equal("PT0S", settings.Element(Ns + "ExecutionTimeLimit")!.Value);
+        Assert.Equal("IgnoreNew", settings.Element(Ns + "MultipleInstancesPolicy")!.Value);
+        Assert.Equal("false", settings.Element(Ns + "DisallowStartIfOnBatteries")!.Value);
+        Assert.Equal("false", settings.Element(Ns + "StopIfGoingOnBatteries")!.Value);
+    }
+
+    [Fact]
+    public void Executes_quoted_exe_minimized()
+    {
+        var exec = Root().Element(Ns + "Actions")!.Element(Ns + "Exec")!;
+
+        Assert.Equal($"\"{Exe}\"", exec.Element(Ns + "Command")!.Value);
+        Assert.Equal("--minimized", exec.Element(Ns + "Arguments")!.Value);
+    }
+
+    [Fact]
+    public void Exe_round_trips_through_the_xml()
+    {
+        Assert.Equal(Exe, AutostartTaskDefinition.ExeFromXml(AutostartTaskDefinition.BuildXml(Exe, Sid)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not xml")]
+    [InlineData("<Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"/>")]
+    public void Exe_from_unreadable_xml_is_null(string xml)
+    {
+        Assert.Null(AutostartTaskDefinition.ExeFromXml(xml));
+    }
+
+    [Fact]
+    public void Rejects_relative_path_and_empty_sid()
+    {
+        Assert.Throws<ArgumentException>(() => AutostartTaskDefinition.BuildXml("LunaDNS.exe", Sid));
+        Assert.Throws<ArgumentException>(() => AutostartTaskDefinition.BuildXml(Exe, ""));
+    }
+}

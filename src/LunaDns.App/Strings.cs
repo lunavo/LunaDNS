@@ -149,6 +149,9 @@ internal static class Strings
     public static string TrayTooltipBusy => Get(nameof(TrayTooltipBusy));
     public static string TrayTooltipAttention => Get(nameof(TrayTooltipAttention));
     public static string TrayOpen => Get(nameof(TrayOpen));
+    public static string AutostartSwitch => Get(nameof(AutostartSwitch));
+    public static string AutostartHint => Get(nameof(AutostartHint));
+    public static string AutostartStale => Get(nameof(AutostartStale));
     public static string TrayQuit => Get(nameof(TrayQuit));
     public static string TrayStatusFormat => Get(nameof(TrayStatusFormat));
     public static string TrayStateOn => Get(nameof(TrayStateOn));

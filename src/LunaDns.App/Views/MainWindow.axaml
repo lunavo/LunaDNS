@@ -407,6 +407,13 @@
       <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneCleanup}" />
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <!-- F1 (spec 2026-11-29): trạng thái đọc từ hệ thống (task/plist), không lưu trong settings -->
+          <StackPanel Spacing="2" IsVisible="{Binding Autostart.IsSupported}">
+            <CheckBox MinWidth="0" Content="{x:Static app:Strings.AutostartSwitch}"
+                      IsChecked="{Binding Autostart.IsOn, Mode=OneWay}" Command="{Binding Autostart.ToggleCommand}" />
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.AutostartHint}" TextWrapping="Wrap" />
+            <TextBlock Classes="tone error" FontSize="12" Text="{Binding Autostart.HintText}" TextWrapping="Wrap" IsVisible="{Binding Autostart.HasHint}" />
+          </StackPanel>
           <WrapPanel>
             <Button Command="{Binding DisableAllCommand}" Margin="0,0,8,0">
               <StackPanel Orientation="Horizontal" Spacing="6">

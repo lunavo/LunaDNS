@@ -50,7 +50,8 @@ internal sealed partial class App : Application, IDisposable
             Dispatcher.UIThread.UnhandledException += OnUnhandledException;
 
             var prompts = new DialogPrompts(() => ShowWindow());
-            _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity());
+            _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity(),
+                PlatformInfo.CreateAutostart(Services.Paths));
             _window = new MainWindow { DataContext = _viewModel };
             _window.PropertyChanged += OnWindowPropertyChanged;
             desktop.MainWindow = _window;
@@ -59,7 +60,9 @@ internal sealed partial class App : Application, IDisposable
             Instance?.ListenForShow(() => Dispatcher.UIThread.Post(() => ShowWindow()));
             ListenForDockReopen();
 
-            _window.Show();
+            // --minimized (F1): chỉ có icon khay; cửa sổ mở khi bấm khay hoặc chạy lần hai.
+            if (CommandLine.IsMinimized(desktop.Args ?? [])) _viewModel.SetWindowShown(false);
+            else _window.Show();
             _viewModel.Start();
         }
         base.OnFrameworkInitializationCompleted();

@@ -41,3 +41,28 @@ internal sealed class FakeCleanupTaskStore : ICleanupTaskStore
         RegisteredExe = null;
     }
 }
+
+internal sealed class FakeAutostartTaskStore : IAutostartTaskStore
+{
+    public string? RegisteredExe { get; set; }
+
+    public Exception? Error { get; set; }
+
+    public List<string> Calls { get; } = [];
+
+    public string? ReadExe() => RegisteredExe;
+
+    public void Register(string exePath)
+    {
+        Calls.Add("Register");
+        if (Error is not null) throw Error;
+        RegisteredExe = exePath;
+    }
+
+    public void Delete()
+    {
+        Calls.Add("Delete");
+        if (Error is not null) throw Error;
+        RegisteredExe = null;
+    }
+}

@@ -4,7 +4,7 @@ using LunaDns.App.ViewModels;
 namespace LunaDns.App;
 
 /// <summary>Logic của nút "Kiểm tra cập nhật" và tự kiểm khi mở app (spec 4.10, 2026-11-15) và "Gỡ khỏi máy" (KH7 K4), tách khỏi VM để test.</summary>
-internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell)
+internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAutostart? autostart = null)
 {
     public async Task<UpdateCheckResult> CheckForUpdateAsync(Func<CancellationToken, Task<UpdateCheckResult>> check, Version current, CancellationToken cancellationToken)
     {
@@ -49,6 +49,14 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell)
     public async Task<bool> UninstallAsync(string uninstallerPath)
     {
         if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
+        try
+        {
+            autostart?.Disable();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            // Không chặn việc gỡ: trình gỡ gọi --uninstall, lệnh đó xoá task lần nữa.
+        }
         shell.StartProcess(uninstallerPath);
         return true;
     }

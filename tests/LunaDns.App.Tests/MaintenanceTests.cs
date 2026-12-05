@@ -12,7 +12,9 @@ public sealed class MaintenanceTests
     private readonly FakePrompts _prompts = new();
     private readonly FakeShell _shell = new();
 
-    private Maintenance Create() => new(_prompts, _shell);
+    private readonly FakeAutostart _autostart = new();
+
+    private Maintenance Create() => new(_prompts, _shell, _autostart);
 
     private static Func<CancellationToken, Task<UpdateCheckResult>> Returns(UpdateCheckResult result) => _ => Task.FromResult(result);
 
@@ -173,5 +175,35 @@ public sealed class MaintenanceTests
         public void OpenFolder(string path) => Processes.Add("folder:" + path);
 
         public void Reveal(string file) => Processes.Add("reveal:" + file);
+    }
+
+    [Fact]
+    public async Task Uninstall_confirmed_removes_autostart_first()
+    {
+        _prompts.Answer = true;
+
+        await Create().UninstallAsync(Uninstaller);
+
+        Assert.Equal(["Disable"], _autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Uninstall_declined_keeps_autostart()
+    {
+        _prompts.Answer = false;
+
+        await Create().UninstallAsync(Uninstaller);
+
+        Assert.Empty(_autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Uninstall_still_starts_uninstaller_when_autostart_removal_fails()
+    {
+        _prompts.Answer = true;
+        _autostart.Error = new InvalidOperationException("schtasks");
+
+        Assert.True(await Create().UninstallAsync(Uninstaller));
+        Assert.Equal([Uninstaller], _shell.Processes);
     }
 }

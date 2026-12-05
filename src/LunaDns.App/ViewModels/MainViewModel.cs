@@ -83,16 +83,17 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
     public MainViewModel(AppServices services, IUserPrompts prompts, ISystemShell shell, Func<Task> quit,
-        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null)
+        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null)
     {
         _installService = installService;
         _services = services;
         _prompts = prompts;
         _shell = shell;
-        _maintenance = new Maintenance(prompts, shell);
+        _maintenance = new Maintenance(prompts, shell, autostart);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
             () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }));
         _quit = quit;
+        Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
         _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, AnyFeatureOn, ApplyTuningLiveAsync);
         _logger = services.LoggerFactory.CreateLogger<MainViewModel>();
         // KH6 U0: PUBG ra khỏi v1, giao diện chỉ còn hai công tắc.
@@ -223,6 +224,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     public bool AutoResume => _services.Features.Resume?.Enabled ?? true;
 
     public UpdateBannerViewModel UpdateBanner { get; }
+
+    /// <summary>F1 (spec 2026-11-29): công tắc "Tự chạy khi đăng nhập" ở khu Gỡ &amp; dọn.</summary>
+    public AutostartViewModel Autostart { get; }
 
     /// <summary>Chỉ bản Windows do Setup cài có nút gỡ; bản portable và macOS gỡ theo guide.</summary>
     public bool CanUninstall { get; } = PlatformInfo.CanUninstall();

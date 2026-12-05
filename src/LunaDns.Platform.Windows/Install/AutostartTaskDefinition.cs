@@ -1,0 +1,63 @@
+using System.Xml.Linq;
+
+namespace LunaDns.Platform.Windows.Install;
+
+/// <summary>
+/// XML của task \LunaDNS\Autostart (spec F1): chạy "LunaDNS.exe --minimized" khi chính người dùng này đăng nhập, trễ 10 giây.
+/// InteractiveToken + HighestAvailable: app cần quyền admin, task đưa token đã nâng quyền vào phiên của người dùng mà không hiện UAC.
+/// </summary>
+public static class AutostartTaskDefinition
+{
+    public const string TaskName = @"\LunaDNS\Autostart";
+
+    public const string Argument = "--minimized";
+
+    private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+
+    public static string BuildXml(string exePath, string userSid)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(exePath);
+        ArgumentException.ThrowIfNullOrEmpty(userSid);
+        if (!Path.IsPathFullyQualified(exePath)) throw new ArgumentException("Cần đường dẫn tuyệt đối.", nameof(exePath));
+
+        var task = new XElement(Ns + "Task", new XAttribute("version", "1.2"),
+            new XElement(Ns + "RegistrationInfo",
+                new XElement(Ns + "Description", "Mở LunaDNS xuống khay khi người dùng đăng nhập.")),
+            new XElement(Ns + "Triggers",
+                new XElement(Ns + "LogonTrigger",
+                    new XElement(Ns + "Enabled", "true"),
+                    new XElement(Ns + "UserId", userSid),
+                    new XElement(Ns + "Delay", "PT10S"))),
+            new XElement(Ns + "Principals",
+                new XElement(Ns + "Principal", new XAttribute("id", "Author"),
+                    new XElement(Ns + "UserId", userSid),
+                    new XElement(Ns + "LogonType", "InteractiveToken"),
+                    new XElement(Ns + "RunLevel", "HighestAvailable"))),
+            new XElement(Ns + "Settings",
+                new XElement(Ns + "MultipleInstancesPolicy", "IgnoreNew"),
+                new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
+                new XElement(Ns + "StopIfGoingOnBatteries", "false"),
+                new XElement(Ns + "ExecutionTimeLimit", "PT0S"),
+                new XElement(Ns + "Enabled", "true")),
+            new XElement(Ns + "Actions", new XAttribute("Context", "Author"),
+                new XElement(Ns + "Exec",
+                    new XElement(Ns + "Command", $"\"{exePath}\""),
+                    new XElement(Ns + "Arguments", Argument))));
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + Environment.NewLine + task;
+    }
+
+    /// <summary>Đường dẫn exe trong XML của task (schtasks /Query /XML); null khi XML không đọc được hay không có Exec.</summary>
+    public static string? ExeFromXml(string xml)
+    {
+        try
+        {
+            var command = XDocument.Parse(xml).Descendants(Ns + "Exec").FirstOrDefault()?.Element(Ns + "Command")?.Value.Trim();
+            return string.IsNullOrEmpty(command) ? null : command.Trim('"');
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
+}

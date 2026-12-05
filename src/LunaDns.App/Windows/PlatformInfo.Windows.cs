@@ -1,5 +1,6 @@
 using LunaDns.Core.Platform;
 using LunaDns.Platform.Windows.Diagnostics;
+using LunaDns.Platform.Windows.Install;
 using LunaDns.Platform.Windows.Net;
 
 namespace LunaDns.App;
@@ -10,6 +11,12 @@ internal static partial class PlatformInfo
         InstallLocation.IsInstalled(Environment.ProcessPath ?? string.Empty, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
 
     public static partial bool HasAdvancedSettings() => true;
+
+    public static partial IAutostart CreateAutostart(AppPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return new WindowsAutostart(new SchtasksAutostartTaskStore(paths.DataDirectory), Environment.ProcessPath ?? string.Empty);
+    }
 
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {

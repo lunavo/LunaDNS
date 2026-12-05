@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace LunaDns.App;
 
 /// <summary>
-/// LunaDNS.exe --uninstall (trình gỡ của Setup gọi; bản portable chạy tay): hoàn tác journal, xoá task SYSTEM.
+/// LunaDNS.exe --uninstall (trình gỡ của Setup gọi; bản portable chạy tay): hoàn tác journal, xoá task SYSTEM và task tự chạy khi đăng nhập.
 /// Hoàn tác lỗi thì giữ journal và task để lần sau làm tiếp. Xoá thư mục dữ liệu là bước riêng (TryDeleteData),
 /// chạy sau khi đóng logger vì log nằm trong thư mục đó.
 /// Mã thoát: 0 = xong; 1 = còn việc chưa xong (xem log); 4 = LunaDNS đang chạy.
@@ -15,10 +15,11 @@ internal static partial class UninstallCommand
 {
     public const int AppRunning = 4;
 
-    public static int Run(AppPaths paths, Func<INetworkConfigurator> configurator, ICleanupTaskStore tasks, ILogger logger, string mutexName = SingleInstance.DefaultName)
+    public static int Run(AppPaths paths, Func<INetworkConfigurator> configurator, ICleanupTaskStore tasks, IAutostartTaskStore autostart, ILogger logger, string mutexName = SingleInstance.DefaultName)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(tasks);
+        ArgumentNullException.ThrowIfNull(autostart);
         ArgumentNullException.ThrowIfNull(logger);
         using var instance = SingleInstance.TryAcquire(mutexName);
         if (instance is null)
@@ -35,6 +36,7 @@ internal static partial class UninstallCommand
         try
         {
             tasks.Delete();
+            autostart.Delete();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or Win32Exception)
         {
@@ -64,9 +66,9 @@ internal static partial class UninstallCommand
     [LoggerMessage(Level = LogLevel.Error, Message = "--uninstall: còn mục chưa hoàn tác, giữ journal và task dọn dẹp.")]
     private static partial void LogKept(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "--uninstall: không xoá được task dọn dẹp.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "--uninstall: không xoá được task dọn dẹp hay task tự chạy.")]
     private static partial void LogTaskFailed(ILogger logger, Exception error);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "--uninstall: đã hoàn tác và xoá task dọn dẹp.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "--uninstall: đã hoàn tác và xoá các task.")]
     private static partial void LogDone(ILogger logger);
 }

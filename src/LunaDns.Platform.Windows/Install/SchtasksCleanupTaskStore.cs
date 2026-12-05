@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace LunaDns.Platform.Windows.Install;
@@ -21,9 +20,7 @@ public interface ICleanupTaskStore
 /// </summary>
 public sealed class SchtasksCleanupTaskStore(string xmlDirectory, string taskName = CleanupTaskDefinition.TaskName) : ICleanupTaskStore
 {
-    private static readonly string Schtasks = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
-
-    public bool Exists() => Run("/Query", "/TN", taskName).ExitCode == 0;
+    public bool Exists() => Schtasks.Run("/Query", "/TN", taskName).ExitCode == 0;
 
     public void Register(string exePath)
     {
@@ -31,7 +28,7 @@ public sealed class SchtasksCleanupTaskStore(string xmlDirectory, string taskNam
         File.WriteAllText(xmlFile, CleanupTaskDefinition.BuildXml(exePath), Encoding.Unicode);
         try
         {
-            var result = Run("/Create", "/TN", taskName, "/XML", xmlFile, "/F");
+            var result = Schtasks.Run("/Create", "/TN", taskName, "/XML", xmlFile, "/F");
             if (result.ExitCode != 0) throw new InvalidOperationException($"schtasks /Create trả {result.ExitCode}: {result.Error}");
         }
         finally
@@ -43,25 +40,7 @@ public sealed class SchtasksCleanupTaskStore(string xmlDirectory, string taskNam
     public void Delete()
     {
         if (!Exists()) return;
-        var result = Run("/Delete", "/TN", taskName, "/F");
+        var result = Schtasks.Run("/Delete", "/TN", taskName, "/F");
         if (result.ExitCode != 0) throw new InvalidOperationException($"schtasks /Delete trả {result.ExitCode}: {result.Error}");
-    }
-
-    private static (int ExitCode, string Error) Run(params string[] args)
-    {
-        var info = new ProcessStartInfo(Schtasks)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var arg in args) info.ArgumentList.Add(arg);
-        using var process = Process.Start(info) ?? throw new InvalidOperationException("Không chạy được schtasks.exe.");
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        output.GetAwaiter().GetResult();
-        return (process.ExitCode, error.GetAwaiter().GetResult().Trim());
     }
 }
