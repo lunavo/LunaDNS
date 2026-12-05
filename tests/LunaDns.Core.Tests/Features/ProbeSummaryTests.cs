@@ -64,6 +64,28 @@ public sealed class ProbeSummaryTests
         Assert.False(ProbeSummary.Create([Result("store.steampowered.com", ProbeVerdict.Ok)], At).AnyUnreachable);
     }
 
+    [Theory]
+    [InlineData(ProbeVerdict.Ok, false)]
+    [InlineData(ProbeVerdict.DnsPoisoned, true)]
+    [InlineData(ProbeVerdict.SniFiltered, true)]
+    [InlineData(ProbeVerdict.Unreachable, true)]
+    public void Any_steam_host_not_ok_needs_a_connectivity_check(ProbeVerdict verdict, bool expected)
+    {
+        var summary = ProbeSummary.Create([Result("store.steampowered.com", verdict)], At);
+
+        Assert.Equal(expected, summary.AnyLooksOffline);
+        Assert.Equal(expected, summary.Groups[0].LooksOffline);
+    }
+
+    [Fact]
+    public void A_poisoned_pubg_host_alone_does_not_look_offline_but_an_unreachable_one_does()
+    {
+        const string pubg = "prod-live-front.playbattlegrounds.com";
+
+        Assert.False(ProbeSummary.Create([Result("store.steampowered.com", ProbeVerdict.Ok), Result(pubg, ProbeVerdict.DnsPoisoned)], At).AnyLooksOffline);
+        Assert.True(ProbeSummary.Create([Result("store.steampowered.com", ProbeVerdict.Ok), Result(pubg, ProbeVerdict.Unreachable)], At).AnyLooksOffline);
+    }
+
     [Fact]
     public void Status_remedies_follow_the_two_switches()
     {

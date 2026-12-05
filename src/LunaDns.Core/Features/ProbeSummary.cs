@@ -25,6 +25,12 @@ public sealed record ProbeGroupSummary(DomainGroup Group, IReadOnlyList<ProbeRes
     public ProbeVerdict Worst => Results.Count == 0 ? ProbeVerdict.Ok : Results.Max(r => r.Verdict);
 
     /// <summary>
+    /// D7: kết quả này có thể do chưa ra được Internet chứ không phải bị chặn: không vào được, hoặc nhóm Steam không Ok
+    /// (captive portal hay tráo DNS nên verdict ra DnsPoisoned).
+    /// </summary>
+    public bool LooksOffline => Worst == ProbeVerdict.Unreachable || (Group == DomainGroup.Steam && Worst != ProbeVerdict.Ok);
+
+    /// <summary>
     /// Đối chiếu biện pháp đề xuất (ProbeAdvisor) với biện pháp đang bật. Khi đã che đủ, Covering là biện pháp ứng với
     /// verdict nặng nhất: SNI thì Proxy SNI, DNS thì Định tuyến DNS (đúng câu chữ bảng KH6 3.2).
     /// </summary>
@@ -45,6 +51,9 @@ public sealed record ProbeGroupSummary(DomainGroup Group, IReadOnlyList<ProbeRes
 public sealed record ProbeSummary(IReadOnlyList<ProbeGroupSummary> Groups, DateTimeOffset CheckedAt)
 {
     public bool AnyUnreachable => Groups.Any(g => g.Worst == ProbeVerdict.Unreachable);
+
+    /// <summary>D7: có nhóm nào <see cref="ProbeGroupSummary.LooksOffline"/>: đáng chạy kiểm tra đối chứng mạng.</summary>
+    public bool AnyLooksOffline => Groups.Any(g => g.LooksOffline);
 
     public static ProbeSummary Create(IReadOnlyList<ProbeResult> results, DateTimeOffset checkedAt)
     {

@@ -17,11 +17,14 @@ internal sealed class FakeConfigurator : INetworkConfigurator
 
     public ConfiguratorError? PlanDnsError { get; set; }
 
+    /// <summary>Namespace mà PlanDnsRoute báo là bỏ qua (luật của phần mềm khác).</summary>
+    public IReadOnlyList<string> SkippedDns { get; set; } = [];
+
     public DnsRouteSnapshot PlanDnsRoute(IReadOnlyList<string> domains, IPAddress nameServer)
     {
         Calls.Add("plan:dns");
         if (PlanDnsError is { } error) throw new ConfiguratorException(error, "giả lập lỗi plan");
-        return new DnsRouteSnapshot("LunaDNS test", [.. domains.Select(d => "." + d)], nameServer.ToString(), []);
+        return new DnsRouteSnapshot("LunaDNS test", [.. domains.Select(d => "." + d)], nameServer.ToString(), SkippedDns);
     }
 
     public void ApplyDnsRoute(DnsRouteSnapshot snapshot) => Apply("apply:dns");

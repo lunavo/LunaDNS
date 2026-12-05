@@ -63,7 +63,8 @@ public sealed partial class FeatureSet : IAsyncDisposable
     {
         var proxy = _running.TryGetValue(Feature.SniProxy, out var running) ? running.Service as IRunningProxy : null;
         var doh = _running.TryGetValue(Feature.DnsRouting, out var dns) ? dns.Service.Doh : null;
-        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh);
+        var skipped = dns is { SkippedDnsNamespaces.Count: > 0 } ? dns.SkippedDnsNamespaces : null;
+        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh, skipped);
     }
 
     public async Task<FeatureResult> EnableAsync(Feature feature, bool allowProxyOverride = false, CancellationToken cancellationToken = default)
@@ -244,9 +245,10 @@ public sealed partial class FeatureSet : IAsyncDisposable
             return new(feature, FeatureOutcome.Failed, StartError(feature, ex));
         }
 
+        IReadOnlyList<string> skippedDns;
         try
         {
-            ApplySystem(feature, service, allowProxyOverride);
+            skippedDns = ApplySystem(feature, service, allowProxyOverride);
         }
         catch (Exception ex)
         {
@@ -260,7 +262,8 @@ public sealed partial class FeatureSet : IAsyncDisposable
             return new(feature, FeatureOutcome.Failed, SystemError(ex), leftBehind, (ex as ConfiguratorException)?.Message);
         }
 
-        var started = new Running(service, new RestartPolicy(_time));
+        var started = new Running(service, new RestartPolicy(_time)) { SkippedDnsNamespaces = skippedDns };
+        if (skippedDns.Count > 0) LogDnsSkipped(_logger, skippedDns.Count);
         _running[feature] = started;
         Watch(feature, started);
         LogEnabled(_logger, feature);
@@ -321,20 +324,20 @@ public sealed partial class FeatureSet : IAsyncDisposable
         };
     }
 
-    private void ApplySystem(Feature feature, IRunningService service, bool allowProxyOverride)
+    /// <summary>Trả về các namespace DNS bị bỏ qua vì đã có luật của phần mềm khác (chỉ Định tuyến DNS), D3.</summary>
+    private IReadOnlyList<string> ApplySystem(Feature feature, IRunningService service, bool allowProxyOverride)
     {
         var key = FeatureKeys.For(feature);
         switch (feature)
         {
             case Feature.DnsRouting:
-                _changes.AddDnsRoute(key, _routed, IPAddress.Loopback);
-                break;
+                return _changes.AddDnsRoute(key, _routed, IPAddress.Loopback).SkippedNamespaces ?? [];
             case Feature.SniProxy:
                 _changes.SetAutoProxy(key, ((IRunningProxy)service).PacUrl, allowProxyOverride);
-                break;
+                return [];
             case Feature.PubgMode:
                 _changes.AddHostsEntries(key, FeatureDomains.PubgHosts);
-                break;
+                return [];
             default:
                 throw new ArgumentOutOfRangeException(nameof(feature), feature, null);
         }
@@ -374,7 +377,7 @@ public sealed partial class FeatureSet : IAsyncDisposable
             {
                 try
                 {
-                    var restarted = new Running(StartService(feature, port), running.Policy);
+                    var restarted = new Running(StartService(feature, port), running.Policy) { SkippedDnsNamespaces = running.SkippedDnsNamespaces };
                     _running[feature] = restarted;
                     Watch(feature, restarted);
                     LogRestarted(_logger, feature);
@@ -427,10 +430,16 @@ public sealed partial class FeatureSet : IAsyncDisposable
 
         /// <summary>Đặt khi tắt có chủ đích, để watchdog không mở lại.</summary>
         public bool Stopping { get; set; }
+
+        /// <summary>D3: namespace DNS bỏ qua lúc bật (luật của phần mềm khác).</summary>
+        public IReadOnlyList<string> SkippedDnsNamespaces { get; init; } = [];
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Đã bật {Feature}")]
     private static partial void LogEnabled(ILogger logger, Feature feature);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Định tuyến DNS bỏ qua {Count} tên miền vì đã có luật DNS của phần mềm khác")]
+    private static partial void LogDnsSkipped(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Đã tắt {Feature}")]
     private static partial void LogDisabled(ILogger logger, Feature feature);

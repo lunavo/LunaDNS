@@ -197,6 +197,18 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SkippedUpdateVersion_IsOptionalAndRoundTrips()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, """{ "AutoResume": false }""");
+        var store = new JsonFileSettingsStore(path);
+        Assert.Null(store.Load().SkippedUpdateVersion);
+
+        store.Save(new AppSettings { SkippedUpdateVersion = "0.12.0" });
+        Assert.Equal("0.12.0", store.Load().SkippedUpdateVersion);
+    }
+
+    [Fact]
     public void RememberPerNetworkFalse_RoundTrips()
     {
         var store = new JsonFileSettingsStore(PathOf("settings.json"));

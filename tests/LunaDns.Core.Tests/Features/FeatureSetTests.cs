@@ -271,6 +271,26 @@ public sealed class FeatureSetTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Status_reports_dns_namespaces_skipped_for_foreign_rules_until_dns_is_disabled()
+    {
+        _configurator.SkippedDns = [".steampowered.com"];
+        await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Equal([".steampowered.com"], _features.GetStatus().SkippedDnsNamespaces);
+
+        await _features.DisableAsync(Feature.DnsRouting);
+        Assert.Null(_features.GetStatus().SkippedDnsNamespaces);
+    }
+
+    [Fact]
+    public async Task Status_has_no_skipped_namespaces_when_none_were_skipped()
+    {
+        await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Null(_features.GetStatus().SkippedDnsNamespaces);
+    }
+
+    [Fact]
     public async Task Status_reports_proxy_port_and_connections()
     {
         await _features.EnableAsync(Feature.SniProxy);

@@ -19,7 +19,9 @@ public static class DiagnosticReport
         sb.AppendLine("LunaDNS — báo cáo chẩn đoán");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Thời điểm: {input.GeneratedAt:yyyy-MM-dd HH:mm:ss zzz}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"Phiên bản LunaDNS: {input.AppVersion}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{labels.Os}: {input.WindowsVersion}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{labels.Os}: {input.OsVersion}");
+
+        if (input.Settings is { } settings) AppendSettings(sb, settings);
 
         Section(sb, "Kết quả kiểm tra");
         if (input.Probe is null)
@@ -68,6 +70,24 @@ public static class DiagnosticReport
 
         return redactor.Redact(sb.ToString());
     }
+
+    private static void AppendSettings(StringBuilder sb, DiagnosticSettings s)
+    {
+        Section(sb, "Cấu hình");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"DoH: {s.Doh}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Điểm cắt: {s.SplitMode} | cắt record: {OnOff(s.SplitRecords)} | độ trễ: {s.SplitDelayMs} ms");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Nhóm tên miền bật: {List(s.Groups)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Tên miền tuỳ chỉnh: {s.CustomDomainCount}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Tính năng đang chạy: {List(s.Running)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Muốn bật (Wanted): {List(s.Wanted)} | Tự bật lại: {OnOff(s.AutoResume)}");
+        var profile = s.NetworkHasProfile is { } has ? (has ? "có hồ sơ" : "chưa có hồ sơ") : "chưa biết mạng";
+        var id = s.NetworkIdWeak is { } weak ? (weak ? "id yếu" : "id mạnh") : "-";
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Nhớ cấu hình theo mạng: {OnOff(s.RememberPerNetwork)} | mạng hiện tại: {profile} | {id}");
+    }
+
+    private static string OnOff(bool value) => value ? "bật" : "tắt";
+
+    private static string List(IReadOnlyList<string> items) => items.Count == 0 ? "(không)" : string.Join(", ", items);
 
     /// <summary>Chỉ ghi URL PAC loopback (của LunaDNS); PAC công ty hay giá trị lạ không ra khỏi máy (KH5 quyết định 9).</summary>
     public static string DescribeAutoConfig(string? value)

@@ -9,11 +9,12 @@ namespace LunaDns.Core.Diagnostics;
 /// (<see cref="DiagnosticReport.DescribeAutoConfig"/> hoặc thông báo lỗi đọc).
 /// Labels: tên các mục theo nền tảng; mặc định là nhãn của bản Windows.
 /// DomainList: trạng thái danh sách tên miền lớp 2 (null: không hỏi được), spec D4.
+/// Settings (D6): cấu hình đang dùng, đã rút gọn để không lộ URL DoH tự nhập; null: không có mục này.
 /// ServiceLog: đuôi log của dịch vụ nền macOS (lệnh get-log, F3); null: không có mục này (Windows).
 /// </summary>
 public sealed record DiagnosticInput(
     string AppVersion,
-    string WindowsVersion,
+    string OsVersion,
     DateTimeOffset GeneratedAt,
     IReadOnlyList<ProbeResult>? Probe,
     IReadOnlyList<JournalEntry> Journal,
@@ -23,7 +24,8 @@ public sealed record DiagnosticInput(
     IReadOnlyList<string> LogTail,
     DiagnosticLabels? Labels = null,
     DomainListState? DomainList = null,
-    IReadOnlyList<string>? ServiceLog = null);
+    IReadOnlyList<string>? ServiceLog = null,
+    DiagnosticSettings? Settings = null);
 
 /// <summary>Nhãn dòng hệ điều hành và hai mục cấu hình mạng. macOS: "/etc/resolver của LunaDNS", "PAC (networksetup)".</summary>
 public sealed record DiagnosticLabels(string Os = "Windows", string DnsRoutes = "Luật NRPT của LunaDNS", string Proxy = "AutoConfigURL");
