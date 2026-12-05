@@ -48,6 +48,9 @@ public sealed record AppSettings
     /// <summary>F1: tính năng người dùng để bật lần cuối. Chỉ FeatureResumer đổi trường này.</summary>
     public WantedFeatures? Wanted { get; init; } = WantedFeatures.None;
 
+    /// <summary>D5: phiên bản đã bấm "Bỏ qua bản này" (ba số, vd "0.12.0"). Tuỳ chọn: file cũ không có thì null; bản mới hơn vẫn báo.</summary>
+    public string? SkippedUpdateVersion { get; init; }
+
     /// <summary>Hàm chứ không phải thuộc tính, để không bị ghi ra settings.json.</summary>
     public DohProvider EffectiveDoh() =>
         Doh is { } doh && Enum.IsDefined(doh)

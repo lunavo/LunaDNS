@@ -8,8 +8,15 @@ namespace LunaDns.MacCli;
 /// Cài/gỡ launchd daemon, tương đương --install-system/--uninstall + tác vụ SYSTEM của Windows (spec 4.7).
 /// Bản chạy được chép vào thư mục chỉ root ghi được, nên user thường không tráo được chương trình mà root sẽ chạy.
 /// </summary>
-internal sealed class Installer(IProcessRunner runner, Action<string> say)
+internal sealed class Installer(IProcessRunner runner, Action<string> say, Action<TimeSpan>? sleep = null)
 {
+    /// <summary>ExitTimeOut của plist: launchd cho daemon chừng ấy giây để tự hoàn tác sau SIGTERM rồi mới SIGKILL.</summary>
+    public const int ExitTimeOutSeconds = 20;
+
+    private static readonly TimeSpan BootoutPoll = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Chờ daemon cũ thoát hẳn trước khi đổi thư mục cài: hết ExitTimeOut cộng 5 giây dự phòng.</summary>
+    private static readonly TimeSpan BootoutWait = TimeSpan.FromSeconds(ExitTimeOutSeconds + 5);
     public const string InstallDir = "/Library/PrivilegedHelperTools/" + DaemonProtocol.Label;
     public const string PlistPath = "/Library/LaunchDaemons/" + DaemonProtocol.Label + ".plist";
     public const string CommandLink = "/usr/local/bin/lunadns";
@@ -36,9 +43,17 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
             return false;
         }
 
-        Bootout(); // daemon cũ nhận SIGTERM và tự hoàn tác
-        if (Directory.Exists(InstallDir)) Directory.Delete(InstallDir, recursive: true);
-        Copy(source, InstallDir);
+        try
+        {
+            // E5: chép vào thư mục tạm cạnh đích trước (daemon cũ vẫn chạy), xong mới dừng daemon và đổi tên.
+            Deploy(source, InstallDir, beforeSwap: Bootout); // Bootout: daemon cũ nhận SIGTERM và tự hoàn tác
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            say($"Không chép được bản cài: {ex.Message}. Bản cũ (nếu có) được giữ nguyên.");
+            if (File.Exists(PlistPath)) runner.Run(Launchctl, ["bootstrap", "system", PlistPath]); // bật lại daemon cũ nếu đã dừng
+            return false;
+        }
         // Bản tải về (.dmg) mang com.apple.quarantine, File.Copy giữ nguyên thuộc tính này. Gatekeeper có thể chặn âm thầm binary
         // ký ad-hoc còn quarantine khi launchd chạy nó (không có hộp thoại "Open Anyway" cho daemon). Mã thoát khác 0 khi không có
         // thuộc tính nào: bỏ qua.
@@ -87,10 +102,11 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
     private void Bootout()
     {
         var result = runner.Run(Launchctl, ["bootout", "system/" + DaemonProtocol.Label]);
-        // Mã khác 0 khi daemon chưa nạp: bình thường. Chờ tiến trình cũ nhả khoá (đã hoàn tác xong).
+        // Mã khác 0 khi daemon chưa nạp: bình thường. Chờ tiến trình cũ nhả khoá (đã hoàn tác xong), tối đa hết ExitTimeOut.
         if (result.ExitCode == 0)
         {
-            for (var i = 0; i < 40 && IsLoaded(); i++) Thread.Sleep(250);
+            var wait = sleep ?? Thread.Sleep;
+            for (var waited = TimeSpan.Zero; waited < BootoutWait && IsLoaded(); waited += BootoutPoll) wait(BootoutPoll);
         }
     }
 
@@ -109,18 +125,67 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
         File.CreateSymbolicLink(CommandLink, Executable);
     }
 
-    private static void Copy(string from, string to)
+    /// <summary>
+    /// Cài kiểu giao dịch (E5): chép <paramref name="source"/> vào <c>&lt;đích&gt;.new</c>, gọi <paramref name="beforeSwap"/>,
+    /// rồi đổi tên đích cũ thành <c>.old</c>, <c>.new</c> thành đích, xoá <c>.old</c>. Lỗi ở bước nào cũng giữ nguyên bản cũ
+    /// (không để lại thư mục tạm) và ném lại.
+    /// </summary>
+    internal static void Deploy(string source, string installDir, Action<string>? onFileCopied = null, Action? beforeSwap = null)
     {
-        Directory.CreateDirectory(to, Exec);
-        File.SetUnixFileMode(to, Exec);
+        var staging = installDir + ".new";
+        var backup = installDir + ".old";
+        DeleteIfExists(staging); // dấu vết của lần cài bị ngắt
+        DeleteIfExists(backup);
+        try
+        {
+            Copy(source, staging, onFileCopied);
+            beforeSwap?.Invoke();
+        }
+        catch
+        {
+            DeleteIfExists(staging);
+            throw;
+        }
+        var hadOld = Directory.Exists(installDir);
+        try
+        {
+            if (hadOld) Directory.Move(installDir, backup);
+            Directory.Move(staging, installDir);
+        }
+        catch
+        {
+            if (hadOld && !Directory.Exists(installDir) && Directory.Exists(backup)) Directory.Move(backup, installDir);
+            DeleteIfExists(staging);
+            throw;
+        }
+        DeleteIfExists(backup);
+    }
+
+    private static void DeleteIfExists(string directory)
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
+
+    private static void Copy(string from, string to, Action<string>? onFileCopied)
+    {
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(to);
+        else Directory.CreateDirectory(to, Exec);
+        SetMode(to, Exec);
         foreach (var dir in Directory.EnumerateDirectories(from))
-            Copy(dir, Path.Combine(to, Path.GetFileName(dir)));
+            Copy(dir, Path.Combine(to, Path.GetFileName(dir)), onFileCopied);
         foreach (var file in Directory.EnumerateFiles(from))
         {
             var dest = Path.Combine(to, Path.GetFileName(file));
             File.Copy(file, dest, overwrite: true);
-            File.SetUnixFileMode(dest, Path.GetFileName(file) == "lunadns" ? Exec : Read);
+            SetMode(dest, Path.GetFileName(file) == "lunadns" ? Exec : Read);
+            onFileCopied?.Invoke(dest);
         }
+    }
+
+    /// <summary>Windows (chỉ chạy test) không có quyền kiểu Unix.</summary>
+    private static void SetMode(string path, UnixFileMode mode)
+    {
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, mode);
     }
 
     internal static string Plist()
@@ -137,7 +202,7 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
               <array><string>{exe}</string><string>daemon</string></array>
               <key>RunAtLoad</key><true/>
               <key>KeepAlive</key><true/>
-              <key>ExitTimeOut</key><integer>20</integer>
+              <key>ExitTimeOut</key><integer>{ExitTimeOutSeconds}</integer>
               <key>StandardOutPath</key><string>{log}</string>
               <key>StandardErrorPath</key><string>{log}</string>
             </dict>

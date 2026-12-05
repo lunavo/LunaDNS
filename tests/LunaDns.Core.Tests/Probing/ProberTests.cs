@@ -91,6 +91,44 @@ public class ProberTests
     }
 
     [Fact]
+    public async Task Ok_when_only_a_later_doh_address_answers()
+    {
+        var dead = IPAddress.Parse("198.51.100.1");
+        _doh.Respond = _ => [dead, Real];
+        _system.Respond = _ => [Real];
+        Tls((address, _) => address.Equals(Real));
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Equal(ProbeVerdict.Ok, result.Verdict);
+    }
+
+    [Fact]
+    public async Task Tries_at_most_three_doh_addresses()
+    {
+        var dead = Enumerable.Range(1, 3).Select(i => IPAddress.Parse($"198.51.100.{i}")).ToArray();
+        _doh.Respond = _ => [.. dead, Real];
+        Tls((address, _) => address.Equals(Real));
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Equal(ProbeVerdict.Unreachable, result.Verdict);
+        Assert.DoesNotContain(_tls.Calls, call => call.Address.Equals(Real));
+    }
+
+    [Fact]
+    public async Task SniFiltered_when_only_a_later_doh_address_passes_split()
+    {
+        var dead = IPAddress.Parse("198.51.100.1");
+        _doh.Respond = _ => [dead, Real];
+        Tls((address, split) => split && address.Equals(Real));
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Equal(ProbeVerdict.SniFiltered, result.Verdict);
+    }
+
+    [Fact]
     public async Task Unreachable_when_both_handshakes_fail()
     {
         Tls((_, _) => false);

@@ -81,6 +81,19 @@ public sealed class FeatureSetTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unexpected_start_exception_is_reported_as_a_listener_failure_and_writes_nothing()
+    {
+        _services.FailStart(Feature.DnsRouting, new InvalidOperationException("giả lập"));
+
+        var result = await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Equal(new FeatureResult(Feature.DnsRouting, FeatureOutcome.Failed, FeatureError.ListenerFailed), result);
+        Assert.Empty(_journal.Entries);
+        Assert.Empty(_configurator.Calls);
+        Assert.False(_features.IsEnabled(Feature.DnsRouting));
+    }
+
+    [Fact]
     public async Task Apply_failure_from_other_exception_has_no_detail()
     {
         _configurator.BeforeApply = () => throw new InvalidOperationException("chi tiết nội bộ");
@@ -255,6 +268,26 @@ public sealed class FeatureSetTests : IAsyncLifetime
         Assert.True(_services.Latest(Feature.DnsRouting).Disposed);
         Assert.False(_features.IsEnabled(Feature.DnsRouting));
         Assert.Single(_journal.Entries);
+    }
+
+    [Fact]
+    public async Task Status_reports_dns_namespaces_skipped_for_foreign_rules_until_dns_is_disabled()
+    {
+        _configurator.SkippedDns = [".steampowered.com"];
+        await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Equal([".steampowered.com"], _features.GetStatus().SkippedDnsNamespaces);
+
+        await _features.DisableAsync(Feature.DnsRouting);
+        Assert.Null(_features.GetStatus().SkippedDnsNamespaces);
+    }
+
+    [Fact]
+    public async Task Status_has_no_skipped_namespaces_when_none_were_skipped()
+    {
+        await _features.EnableAsync(Feature.DnsRouting);
+
+        Assert.Null(_features.GetStatus().SkippedDnsNamespaces);
     }
 
     [Fact]

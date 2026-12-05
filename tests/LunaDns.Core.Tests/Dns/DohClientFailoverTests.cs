@@ -62,7 +62,7 @@ public sealed class DohClientFailoverTests
     private static string Quad9 => DohServer.Quad9.Endpoint.Host;
 
     [Fact]
-    public async Task Silent_primary_gets_hedged_after_delay_and_is_skipped_next_time()
+    public async Task Silent_primary_gets_hedged_after_delay()
     {
         var network = new Network { Behaviour = { [CF] = "hang" } };
         using var client = Client(network);
@@ -73,20 +73,15 @@ public sealed class DohClientFailoverTests
         Assert.Equal(Answer(), await first);
         Assert.Equal([CF, Google], network.Snapshot());
 
-        // Cloudflare đang nghỉ: truy vấn kế đi thẳng Google, không chờ.
-        Assert.Equal(Answer(), await client.QueryAsync(StoreQuery, CancellationToken.None));
-        Assert.Equal([CF, Google, Google], network.Snapshot());
         Assert.Equal(new DohActivity("Google", Fallback: true), client.Activity);
     }
 
     [Fact]
     public async Task Primary_is_tried_first_again_after_cooldown()
     {
-        var network = new Network { Behaviour = { [CF] = "hang" } };
+        var network = new Network { Behaviour = { [CF] = "fail" } };
         using var client = Client(network);
-        var first = client.QueryAsync(StoreQuery, CancellationToken.None);
-        _time.Advance(Hedge);
-        await first;
+        await client.QueryAsync(StoreQuery, CancellationToken.None);
 
         network.Behaviour[CF] = "ok";
         _time.Advance(DohClient.DefaultCooldown - TimeSpan.FromSeconds(1));
@@ -112,19 +107,66 @@ public sealed class DohClientFailoverTests
     [Fact]
     public async Task Server_started_after_the_winner_is_not_marked_down()
     {
-        // Cloudflare treo, Google treo: Quad9 thắng. Google mở trước Quad9 nên bị đánh dấu; Cloudflare cũng vậy.
-        // Lần sau chỉ Quad9 khoẻ → hỏi Quad9 trước.
+        // Cloudflare treo, Google treo: Quad9 thắng. Máy mở trước máy thắng chỉ bị ghi một lần thua (A5), chưa nghỉ:
+        // lần sau vẫn hỏi Cloudflare trước.
         var network = new Network { Behaviour = { [CF] = "hang", [Google] = "hang" } };
         using var client = Client(network);
         var first = client.QueryAsync(StoreQuery, CancellationToken.None);
         _time.Advance(Hedge);
         await Eventually.TrueAsync(() => network.Count == 2);
-        _time.Advance(Hedge);
-        await first;
+        await _time.AdvanceUntilAsync(first, Hedge / 10);
         Assert.Equal([CF, Google, Quad9], network.Snapshot());
 
+        var second = client.QueryAsync(StoreQuery, CancellationToken.None);
+        Assert.Equal(CF, network.Snapshot()[^1]);
+        _time.Advance(Hedge);
+        await Eventually.TrueAsync(() => network.Count == 5);
+        await _time.AdvanceUntilAsync(second, Hedge / 10);
+    }
+
+    [Fact]
+    public async Task Slow_but_alive_primary_rests_only_after_three_consecutive_losses()
+    {
+        var network = new Network { Behaviour = { [CF] = "hang" } };
+        using var client = Client(network, [DohServer.Cloudflare, DohServer.Google]);
+
+        for (var round = 1; round <= 3; round++)
+        {
+            var before = network.Count;
+            var query = client.QueryAsync(StoreQuery, CancellationToken.None);
+            Assert.Equal(CF, network.Snapshot()[before]); // vòng 1–3: vẫn hỏi Cloudflare trước
+            _time.Advance(Hedge);
+            await query;
+        }
+
+        var after = network.Count;
         await client.QueryAsync(StoreQuery, CancellationToken.None);
-        Assert.Equal(Quad9, network.Snapshot()[^1]);
+        Assert.Equal([Google], network.Snapshot()[after..]); // thua lần 3 xong thì Cloudflare nghỉ
+    }
+
+    [Fact]
+    public async Task A_win_resets_the_loss_streak()
+    {
+        var network = new Network { Behaviour = { [CF] = "hang" } };
+        using var client = Client(network, [DohServer.Cloudflare, DohServer.Google]);
+        for (var round = 0; round < 2; round++)
+        {
+            var query = client.QueryAsync(StoreQuery, CancellationToken.None);
+            _time.Advance(Hedge);
+            await query;
+        }
+        network.Behaviour[CF] = "ok";
+        await client.QueryAsync(StoreQuery, CancellationToken.None); // Cloudflare thắng: xoá đếm
+        network.Behaviour[CF] = "hang";
+        var third = client.QueryAsync(StoreQuery, CancellationToken.None);
+        _time.Advance(Hedge);
+        await third;
+
+        var after = network.Count;
+        var fourth = client.QueryAsync(StoreQuery, CancellationToken.None);
+        Assert.Equal(CF, network.Snapshot()[after]); // mới thua 1 lần liên tiếp: chưa nghỉ
+        _time.Advance(Hedge);
+        await fourth;
     }
 
     [Fact]

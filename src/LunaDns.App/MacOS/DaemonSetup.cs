@@ -29,18 +29,25 @@ internal sealed class DaemonSetup(Func<string, IReadOnlyList<string>, Cancellati
         return File.Exists(path) ? path : null;
     }
 
-    public static IReadOnlyList<string> Arguments(string cliPath) =>
+    public static IReadOnlyList<string> Arguments(string cliPath, string verb = "install") =>
     [
         "-e", "on run argv",
-        "-e", "do shell script (quoted form of item 1 of argv) & \" install\" with administrator privileges",
+        "-e", "do shell script (quoted form of item 1 of argv) & \" " + verb + "\" with administrator privileges",
         "-e", "end run",
         cliPath,
     ];
 
-    public async Task<ServiceInstallResult> InstallAsync(string cliPath, CancellationToken cancellationToken = default)
+    public Task<ServiceInstallResult> InstallAsync(string cliPath, CancellationToken cancellationToken = default) =>
+        RunAsync(cliPath, "install", cancellationToken);
+
+    /// <summary><c>lunadns uninstall</c> bằng root: tắt, hoàn tác, gỡ dịch vụ nền và dữ liệu (cùng đường với <c>sudo lunadns uninstall</c>).</summary>
+    public Task<ServiceInstallResult> UninstallAsync(string cliPath, CancellationToken cancellationToken = default) =>
+        RunAsync(cliPath, "uninstall", cancellationToken);
+
+    private async Task<ServiceInstallResult> RunAsync(string cliPath, string verb, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cliPath);
-        var (code, output) = await _run(Osascript, Arguments(cliPath), cancellationToken).ConfigureAwait(false);
+        var (code, output) = await _run(Osascript, Arguments(cliPath, verb), cancellationToken).ConfigureAwait(false);
         return new ServiceInstallResult(code == 0, code != 0 && output.Contains(UserCancelled, StringComparison.Ordinal), output.Trim());
     }
 

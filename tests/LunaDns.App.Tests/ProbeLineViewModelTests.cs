@@ -8,6 +8,18 @@ namespace LunaDns.App.Tests;
 /// <summary>Bảng "Dòng kết quả kiểm tra" ở KH6 mục 3.2. Tone là kiểu internal nên tham số test là tên của nó.</summary>
 public sealed class ProbeLineViewModelTests
 {
+    [Fact]
+    public void NetworkDown_line_says_network_not_connected_instead_of_unreachable()
+    {
+        var group = new ProbeGroupSummary(DomainGroup.Steam, [new ProbeResult("store.steampowered.com", ProbeVerdict.Unreachable, [], [], false)]);
+
+        var line = ProbeLineViewModel.NetworkDown(group);
+
+        Assert.Equal("Steam", line.Group);
+        Assert.Equal("Mạng chưa thông (cần đăng nhập Wi-Fi?)", line.Detail);
+        Assert.Equal("Warning", line.Tone.ToString());
+    }
+
     [Theory]
     [InlineData(ProbeVerdict.Ok, false, false, "Bình thường", "Good")]
     [InlineData(ProbeVerdict.DnsPoisoned, false, false, "DNS bị chặn · còn thiếu Định tuyến DNS", "Warning")]

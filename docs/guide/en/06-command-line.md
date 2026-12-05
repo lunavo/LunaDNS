@@ -18,6 +18,7 @@ $p.ExitCode
 | `--report` | `0` = written; `1` = the file could not be written |
 | `--install-system` | `0` = done; `1` = error (see the log); `3` = the exe is not in Program Files, nothing changed |
 | `--uninstall` | `0` = done; `1` = some work not finished (see the log); `4` = LunaDNS is running |
+| `--minimized` | the interface, opened straight to the tray with no window (the **Tự chạy khi đăng nhập** (Start at sign-in) task uses it) |
 | any other / several arguments | `2` |
 
 Every command (including opening the interface) locks down the permissions of `%ProgramData%\LunaDNS` before doing its work; if locking fails, only a warning is written to the log.
@@ -53,6 +54,6 @@ The Setup uninstaller calls this; for the portable version, run it by hand befor
 
 - **For now it is written to the Desktop** and is not cleaned up automatically. A later version is planned to move it to `%ProgramData%\LunaDNS\reports\` (keeping the 10 most recent reports).
 - `--report` runs Kiểm tra (Check) by itself for up to 20 seconds (if it runs out of time, the check section says "(chưa chạy)", "(not run)"). The Chẩn đoán button uses the most recent Kiểm tra result.
-- Contents: version, Windows, check results, journal, LunaDNS's NRPT rules, `AutoConfigURL`, the `# LunaDNS` hosts lines, the last 200 log lines.
+- Contents: app and OS version, current settings (DoH server, split point, delay, domain groups, number of custom domains, running features, Turn back on, remember per network), check results, journal, LunaDNS's NRPT rules, `AutoConfigURL`, the `# LunaDNS` hosts lines, **foreign hosts lines** (added by other software for the domains of the enabled groups or your custom domains; LunaDNS cannot override them, so the report lists them for you to remove), the last 200 log lines. A custom DoH URL is shown only as *Tự nhập* (Custom) plus the last two labels of its host.
 - **Personal information is masked:** user name, PC name, SID, CGNAT/Tailscale IPs (`100.64/10`), `169.254/16`, IPv6 ULA/link-local. `AutoConfigURL` is only written when it is LunaDNS's own loopback address; any other PAC is written only as "has another value". Still read it again before sending.
 - `--report` does not start the app's services, so it undoes nothing, even when the app is running.

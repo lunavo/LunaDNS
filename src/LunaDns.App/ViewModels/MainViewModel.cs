@@ -4,6 +4,7 @@ using LunaDns.App.DomainList;
 using LunaDns.App.Features;
 using LunaDns.App.NetworkProfiles;
 using LunaDns.App.Updates;
+using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Features;
@@ -33,6 +34,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     /// <summary>Tự kiểm cập nhật sau khi khởi động xong, để không tranh mạng với lần kiểm kết nối đầu.</summary>
     private static readonly TimeSpan UpdateStartupDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromHours(24);
 
     private readonly AppServices _services;
     private readonly IUserPrompts _prompts;
@@ -45,6 +47,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private (bool Dns, bool Proxy, ControllerAvailability Availability, bool Outdated) _shown;
     private bool _polling;
     private ProbeSummary? _summary;
+    /// <summary>D7: lượt Kiểm tra gần nhất có host không vào được và mạng chưa thông (captive portal hoặc ngoại tuyến).</summary>
+    private bool _networkDown;
     private string _probeStatus = Strings.NotCheckedYet;
     private string _probeHint = string.Empty;
     private string _message = string.Empty;
@@ -59,6 +63,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private EffectiveCatalog _catalog = EffectiveCatalog.Builtin;
     private readonly DomainListUpdater _domainListUpdater;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly TuningCoalescer _tuningCoalescer;
     private bool _disposed;
     private bool _applyingDomains;
     private bool _daemonNeedsUpdate;
@@ -78,15 +83,18 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
     public MainViewModel(AppServices services, IUserPrompts prompts, ISystemShell shell, Func<Task> quit,
-        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null)
+        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null)
     {
         _installService = installService;
         _services = services;
         _prompts = prompts;
         _shell = shell;
-        _maintenance = new Maintenance(prompts, shell);
-        UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError);
+        _maintenance = new Maintenance(prompts, shell, autostart);
+        UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
+            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }));
         _quit = quit;
+        Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
+        _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, ShouldApplyTuning, ApplyTuningLiveAsync);
         _logger = services.LoggerFactory.CreateLogger<MainViewModel>();
         // KH6 U0: PUBG ra khỏi v1, giao diện chỉ còn hai công tắc.
         Features =
@@ -122,6 +130,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
                 _services.LoggerFactory.CreateLogger<NetworkProfileCoordinator>());
             _profiles.Changed += RaiseNetworkProperties;
+            RefreshSavedNetworks();
             _watcher = new NetworkWatcher(networkIdentity, TimeProvider.System);
             _watcher.Changed += s => Dispatcher.UIThread.Post(() => RunProfiles(p => p.OnNetworkChangedAsync(s)));
         }
@@ -216,6 +225,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public UpdateBannerViewModel UpdateBanner { get; }
 
+    /// <summary>F1 (spec 2026-11-29): công tắc "Tự chạy khi đăng nhập" ở khu Gỡ &amp; dọn.</summary>
+    public AutostartViewModel Autostart { get; }
+
     /// <summary>Chỉ bản Windows do Setup cài có nút gỡ; bản portable và macOS gỡ theo guide.</summary>
     public bool CanUninstall { get; } = PlatformInfo.CanUninstall();
 
@@ -289,7 +301,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         private set => SetProperty(ref _overall, value);
     }
 
-    // Mục Nâng cao: ghi settings.json ngay; dịch vụ đang chạy giữ cấu hình cũ tới lần bật sau.
+    // Mục Nâng cao: ghi settings.json ngay; tính năng đang chạy thì sau 800 ms yên lặng áp nóng (D1), tắt thì chỉ lưu.
     public int SplitModeIndex
     {
         get => _services.Settings.SplitMode == SplitMode.MidSni ? 1 : 0;
@@ -309,8 +321,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     /// <summary>Thứ tự mục trong combobox "Máy chủ DoH" (D2).</summary>
-    private static readonly DohProvider[] DohOrder =
-        [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard, DohProvider.Custom];
+    private static readonly DohProvider[] DohOrder = PlatformInfo.SupportsCustomDoh()
+        ? [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard, DohProvider.Custom]
+        : [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard];
 
     private static readonly TimeSpan DohMeasureTimeout = TimeSpan.FromSeconds(30);
 
@@ -518,7 +531,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _ = LoadDomainsSafeAsync();
         _ = StartDomainListAsync();
         _ = ResumeThenCheckAsync();
-        _ = CheckUpdateSilentlyAsync();
+        _ = new UpdateSchedule(TimeProvider.System, UpdateStartupDelay, UpdateInterval).RunAsync(CheckUpdateSilentlyAsync, _lifetime.Token);
     }
 
     /// <summary>
@@ -615,8 +628,23 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public bool RememberPerNetwork => _services.Settings.RememberPerNetwork;
 
+    /// <summary>D4: danh sách mạng đã lưu ở khu Gỡ &amp; dọn, mỗi dòng có nút Quên.</summary>
+    public ObservableCollection<SavedNetworkRowViewModel> SavedNetworks { get; } = [];
+
+    public bool HasSavedNetworks => SavedNetworks.Count > 0;
+
+    private void RefreshSavedNetworks()
+    {
+        if (_profiles is null) return;
+        SavedNetworks.Clear();
+        foreach (var profile in _profiles.SavedNetworks)
+            SavedNetworks.Add(new SavedNetworkRowViewModel(profile, _profiles.ForgetSaved, OnError));
+        OnPropertyChanged(nameof(HasSavedNetworks));
+    }
+
     private void RaiseNetworkProperties()
     {
+        RefreshSavedNetworks();
         OnPropertyChanged(nameof(NetworkLine));
         OnPropertyChanged(nameof(ShowNetworkLine));
         OnPropertyChanged(nameof(ShowNetworkBlocked));
@@ -668,6 +696,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     Task<IReadOnlyList<ProbeResult>> INetworkProfileHost.ProbeSteamAsync(CancellationToken cancellationToken) =>
         Task.Run(() => _services.ProbeSteamAsync(cancellationToken), cancellationToken);
+
+    Task<ConnectivityState> INetworkProfileHost.CheckConnectivityAsync(CancellationToken cancellationToken) =>
+        _services.Connectivity.CheckAsync(cancellationToken);
 
     Task INetworkProfileHost.RunBusyAsync(Func<Task> work) => RunBusyAsync(Features, work);
 
@@ -739,8 +770,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _lifetime.Cancel();
         _cancelDoh?.Invoke();
         _cancelTune?.Invoke();
+        _tuningCoalescer.Dispose();
         _services.Features.FeatureStopped -= OnFeatureStopped;
         _watcher?.Dispose();
+        _profiles?.Dispose();
     }
 
     public void Dispose()
@@ -749,6 +782,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _disposed = true;
         _lifetime.Dispose();
         DomainList.Dispose();
+        _profiles?.Dispose();
     }
 
     private void RaiseTuneCommands()
@@ -850,7 +884,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (pending.HasFlag(ProbeRemedies.DnsRouting)) failures.Add(Failure(await EnableAsync(Feature.DnsRouting)));
         if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
         ShowFailures(failures);
-        TuneStatus = unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate);
+        TuneStatus = TuneText.WithSkipped(unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate), result.SkippedHosts);
     });
 
     private Task ToggleAsync(FeatureViewModel item) => RunBusyAsync([item], async () =>
@@ -882,10 +916,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ShowProbeCustomHint = false;
         CanApplyRecommended = false;
         _summary = null;
+        _networkDown = false;
         using var timeout = new CancellationTokenSource(ProbeTimeout);
         try
         {
             _summary = await Task.Run(() => _services.ProbeAsync(timeout.Token));
+            // D7: có host Steam không Ok (hoặc không vào được) thì xem mạng đã thông chưa; chưa thì dòng kết quả nói "Mạng chưa thông" thay vì "Không vào được".
+            if (_summary.AnyLooksOffline) _networkDown = await _services.Connectivity.CheckAsync(timeout.Token) != ConnectivityState.Online;
             ShowGroupProbes(_summary);
             if (_services.LastProbe is { } probe) await ProfileStepAsync(p => p.OnCheckCompletedAsync(probe));
         }
@@ -901,8 +938,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var status = _services.Features.Status;
         ProbeStatus = Strings.Format(nameof(Strings.CheckedAtFormat), _summary.CheckedAt);
         ProbeLines.Clear();
-        foreach (var group in _summary.Groups) ProbeLines.Add(ProbeLineViewModel.From(group, status));
-        ProbeHint = _summary.AnyUnreachable ? Strings.UnreachableHint
+        foreach (var group in _summary.Groups)
+            ProbeLines.Add(_networkDown && group.LooksOffline ? ProbeLineViewModel.NetworkDown(group) : ProbeLineViewModel.From(group, status));
+        ProbeHint = _networkDown && _summary.AnyLooksOffline ? Strings.NetworkDownLine
+            : _summary.AnyUnreachable ? Strings.UnreachableHint
             : _summary.Groups.All(g => g.Worst == ProbeVerdict.Ok) ? Strings.AllOk
             : string.Empty;
         CanApplyRecommended = _summary.PendingSteamRemedies(status) != ProbeRemedies.None;
@@ -916,6 +955,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var group = summary.Groups.FirstOrDefault(g => g.Group == row.Group);
             if (group is null) row.ShowProbe(null, null);
+            else if (_networkDown && group.LooksOffline) row.ShowProbe(Strings.NetworkDownLine, Tone.Warning);
             else if (group.Group == DomainGroup.Custom && group.Results.Count(r => r.Verdict == ProbeVerdict.Unreachable) is > 0 and var unhelped)
                 row.ShowProbe(Strings.Format(nameof(Strings.DomainRowProbeUnhelpedFormat), unhelped), Tone.Error);
             else if (group.Worst == ProbeVerdict.Ok) row.ShowProbe(Strings.DomainRowProbeOk, Tone.Good);
@@ -1042,7 +1082,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             var domainList = await Task.Run(_services.GetDomainListAsync);
             var serviceLog = await Task.Run(() => PlatformInfo.ServiceLogAsync(_services));
             var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
-                domainList: domainList, serviceLog: serviceLog));
+                domainList: domainList, serviceLog: serviceLog,
+                settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
+                domains: _services.Settings.Domains));
             // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
             ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
         }
@@ -1183,11 +1225,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private async Task CheckUpdateAsync() =>
         UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(FetchUpdateAsync, AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
 
-    /// <summary>Chạy một lần mỗi lần mở app; CheckSilentlyAsync không ném nên bỏ Task không sợ mất lỗi.</summary>
-    private async Task CheckUpdateSilentlyAsync()
+    /// <summary>D5: UpdateSchedule gọi lúc mở app rồi mỗi 24 giờ; CheckSilentlyAsync không ném. Bản đã "Bỏ qua" thì không hiện lại.</summary>
+    private async Task CheckUpdateSilentlyAsync(CancellationToken cancellationToken)
     {
-        await Task.Delay(UpdateStartupDelay).ConfigureAwait(true);
-        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, CancellationToken.None).ConfigureAwait(true) is { } update) UpdateBanner.Show(update);
+        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, cancellationToken).ConfigureAwait(true) is { } update)
+            UpdateBanner.Show(update, respectSkip: true);
     }
 
     private static Task<UpdateCheckResult> FetchUpdateAsync(CancellationToken cancellationToken) =>
@@ -1195,8 +1237,14 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     private async Task UninstallAppAsync()
     {
-        var uninstaller = Path.Combine(AppContext.BaseDirectory, "unins000.exe");
-        if (await _maintenance.UninstallAsync(uninstaller).ConfigureAwait(true)) await _quit().ConfigureAwait(true);
+        var service = PlatformInfo.ServiceUninstaller();
+        var done = service is null
+            ? await _maintenance.UninstallAsync(Path.Combine(AppContext.BaseDirectory, "unins000.exe")).ConfigureAwait(true)
+            : await _maintenance.UninstallServiceAsync(service).ConfigureAwait(true);
+        if (!done) return;
+        // macOS: dịch vụ nền đã gỡ và tự hoàn tác; thoát không hỏi lại nó. Windows: thoát vẫn hoàn tác như thường.
+        if (service is not null) _services.MarkServiceRemoved();
+        await _quit().ConfigureAwait(true);
     }
 
     private Task DismissMessageAsync()
@@ -1260,6 +1308,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var before = _services.Settings;
             _services.Settings = change(before);
+            if (TuningSignature(before) != TuningSignature(_services.Settings))
+            {
+                _tuningCoalescer.Request();
+                _profiles?.OnManualTuningChanged(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
+            }
             if (ShouldRefreshCustomDohStatus(before, _services.Settings, _isSavingCustomDoh)) RefreshCustomDohStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1269,6 +1322,33 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             ShowMessage(Strings.UnexpectedError, Tone.Error);
         }
         NotifyTuningSettingsChanged();
+    }
+
+    /// <summary>Phần settings ảnh hưởng dịch vụ đang chạy: điểm cắt, độ trễ và máy DoH (kể cả Tự nhập).</summary>
+    private static string TuningSignature(AppSettings s) =>
+        $"{s.EffectiveDoh()}|{s.CurrentCandidate()}|{string.Join(',', s.DohServers().Select(d => $"{d.Endpoint}={string.Join('/', d.BootstrapAddresses)}"))}";
+
+    private bool ShouldApplyTuning() => ShouldApplyTuning(_services.Features.Availability, _services.Features.Status);
+
+    /// <summary>
+    /// Windows: tính năng tắt thì chỉ lưu, lần bật sau FeatureSet đọc settings. macOS: dịch vụ nền giữ settings riêng nên
+    /// phải gửi set-tuning ngay khi nó đang chạy, kể cả lúc cả hai tính năng tắt.
+    /// </summary>
+    internal static bool ShouldApplyTuning(ControllerAvailability availability, FeatureStatus status) =>
+        availability == ControllerAvailability.Local ? status.DnsRouting || status.SniProxy : availability == ControllerAvailability.DaemonRunning;
+
+    /// <summary>
+    /// D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Chỉ áp bản đã lưu, không ghi ngược settings (xem
+    /// <see cref="AppServices.ApplySavedTuningAsync"/>). Lỗi áp thì báo, settings vẫn đã lưu.
+    /// </summary>
+    private async Task ApplyTuningLiveAsync(CancellationToken cancellationToken)
+    {
+        var result = await Task.Run(_services.ApplySavedTuningAsync, cancellationToken).ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() =>
+        {
+            NotifyTuningSettingsChanged();
+            if (!result.Success) ShowMessage(result.Message ?? Strings.UnexpectedError, Tone.Error);
+        });
     }
 
     private void NotifyTuningSettingsChanged()

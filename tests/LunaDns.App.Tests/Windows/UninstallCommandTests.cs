@@ -6,10 +6,11 @@ public sealed class UninstallCommandTests : IDisposable
 {
     private readonly TestApp _app = new();
     private readonly FakeCleanupTaskStore _tasks = new();
+    private readonly FakeAutostartTaskStore _autostart = new();
 
     public void Dispose() => _app.Dispose();
 
-    private int Run() => UninstallCommand.Run(_app.Paths, () => _app.Configurator, _tasks, NullLogger.Instance, _app.MutexName);
+    private int Run() => UninstallCommand.Run(_app.Paths, () => _app.Configurator, _tasks, _autostart, NullLogger.Instance, _app.MutexName);
 
     [WindowsFact]
     public void Refuses_while_app_is_running()
@@ -52,6 +53,34 @@ public sealed class UninstallCommandTests : IDisposable
         _tasks.Error = new InvalidOperationException("schtasks");
 
         Assert.Equal(1, Run());
+    }
+
+    [WindowsFact]
+    public void Deletes_the_autostart_task_too()
+    {
+        _autostart.Register(@"C:\Program Files\LunaDNS\LunaDNS.exe");
+
+        Assert.Equal(0, Run());
+        Assert.Null(_autostart.RegisteredExe);
+    }
+
+    [WindowsFact]
+    public void Autostart_delete_failure_returns_1()
+    {
+        _autostart.Error = new InvalidOperationException("schtasks");
+
+        Assert.Equal(1, Run());
+    }
+
+    [WindowsFact]
+    public void Failed_revert_keeps_the_autostart_task()
+    {
+        _app.SeedJournal();
+        _autostart.Register(@"C:\Program Files\LunaDNS\LunaDNS.exe");
+        _app.Configurator.FailRevert = true;
+
+        Assert.Equal(1, Run());
+        Assert.NotNull(_autostart.RegisteredExe);
     }
 
     [WindowsFact]

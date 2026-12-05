@@ -14,6 +14,7 @@ internal sealed class FeatureViewModel : ObservableObject
     private bool _isAvailable = true;
     private string _statusText = Strings.StatusOff;
     private string _errorText = string.Empty;
+    private string _warningText = string.Empty;
 
     public FeatureViewModel(Feature feature, Func<FeatureViewModel, Task> toggle, Action<Exception> onError)
     {
@@ -67,6 +68,23 @@ internal sealed class FeatureViewModel : ObservableObject
 
     public bool HasError => _errorText.Length > 0;
 
+    /// <summary>D3: cảnh báo vàng của thẻ Định tuyến DNS (tên miền bị bỏ qua vì phần mềm khác đã có luật); rỗng khi không có.</summary>
+    public string WarningText => _warningText;
+
+    public bool HasWarning => _warningText.Length > 0;
+
+    private const int MaxNamesInWarning = 6;
+
+    /// <summary>"Bỏ qua N tên miền vì đã có luật DNS của phần mềm khác: a, b, c…"; rỗng khi danh sách rỗng.</summary>
+    public static string SkippedWarning(IReadOnlyList<string>? skipped)
+    {
+        if (skipped is not { Count: > 0 }) return string.Empty;
+        var names = skipped.Select(n => n.TrimStart('.')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var shown = string.Join(", ", names.Take(MaxNamesInWarning));
+        if (names.Count > MaxNamesInWarning) shown += "…";
+        return Strings.Format(nameof(Strings.DnsSkippedWarningFormat), names.Count, shown);
+    }
+
     public Tone Tone => _isBusy ? Tone.Busy : HasError ? Tone.Error : _isOn ? Tone.Good : Tone.Neutral;
 
     /// <summary>Lý do ngắn hiện trên thẻ; chuỗi rỗng để xoá.</summary>
@@ -87,6 +105,13 @@ internal sealed class FeatureViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOn));
         OnPropertyChanged(nameof(Tone));
         UpdateStatusText(status);
+        var warning = IsDns && _isOn ? SkippedWarning(status.SkippedDnsNamespaces) : string.Empty;
+        if (_warningText != warning)
+        {
+            _warningText = warning;
+            OnPropertyChanged(nameof(WarningText));
+            OnPropertyChanged(nameof(HasWarning));
+        }
     }
 
     /// <summary>Gọi từ timer: chỉ đổi dòng trạng thái, không đụng IsOn.</summary>

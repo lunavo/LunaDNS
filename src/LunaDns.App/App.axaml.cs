@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using LunaDns.App.ViewModels;
+using LunaDns.Core.Features;
 using LunaDns.App.Views;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,6 +27,8 @@ internal sealed partial class App : Application, IDisposable
     private MainWindow? _window;
     private MainViewModel? _viewModel;
     private TrayIcon? _tray;
+    private NativeMenu? _trayMenu;
+    private List<NativeMenuItemBase>? _trayItems;
     private WindowIcon? _trayOff;
     private WindowIcon? _trayOn;
     private WindowIcon? _trayError;
@@ -47,7 +50,8 @@ internal sealed partial class App : Application, IDisposable
             Dispatcher.UIThread.UnhandledException += OnUnhandledException;
 
             var prompts = new DialogPrompts(() => ShowWindow());
-            _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity());
+            _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity(),
+                PlatformInfo.CreateAutostart(Services.Paths));
             _window = new MainWindow { DataContext = _viewModel };
             _window.PropertyChanged += OnWindowPropertyChanged;
             desktop.MainWindow = _window;
@@ -56,7 +60,9 @@ internal sealed partial class App : Application, IDisposable
             Instance?.ListenForShow(() => Dispatcher.UIThread.Post(() => ShowWindow()));
             ListenForDockReopen();
 
-            _window.Show();
+            // --minimized (F1): chỉ có icon khay; cửa sổ mở khi bấm khay hoặc chạy lần hai.
+            if (CommandLine.IsMinimized(desktop.Args ?? [])) _viewModel.SetWindowShown(false);
+            else _window.Show();
             _viewModel.Start();
         }
         base.OnFrameworkInitializationCompleted();
@@ -86,29 +92,24 @@ internal sealed partial class App : Application, IDisposable
 
     private void CreateTray()
     {
-        var open = new NativeMenuItem(Strings.TrayOpen);
-        open.Click += (_, _) => ShowWindow();
-        // KH6 D6: Tắt hết ngay từ khay; Command tự xám khi không có gì để tắt.
-        var disableAll = new NativeMenuItem(Strings.DisableAllButton) { Command = _viewModel!.DisableAllCommand };
-        var quit = new NativeMenuItem(Strings.TrayQuit);
-        quit.Click += async (_, _) => await QuitAsync();
-        var menu = new NativeMenu();
-        menu.Items.Add(open);
-        menu.Items.Add(disableAll);
-        menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(quit);
+        _trayMenu = new NativeMenu();
+        _trayItems = [];
+        ApplyTrayMenu(TrayMenuModel.Build(CurrentTrayState()));
 
         _trayOff = LoadIcon("tray-off");
         _trayOn = LoadIcon("tray-on");
         _trayError = LoadIcon("tray-error");
-        _tray = new TrayIcon { Menu = menu, IsVisible = true };
+        _tray = new TrayIcon { Menu = _trayMenu, IsVisible = true };
 #if MACOS
         // Icon template (đen + alpha): macOS tự tô theo thanh menu sáng/tối, như icon hệ thống.
         MacOSProperties.SetIsTemplateIcon(_tray, true);
 #endif
         _tray.Clicked += (_, _) => ShowWindow();
         UpdateTray();
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel!.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.DisableAllCommand.CanExecuteChanged += OnTrayStateChanged;
+        _viewModel.CheckUpdateCommand.CanExecuteChanged += OnTrayStateChanged;
+        foreach (var feature in _viewModel.Features) feature.PropertyChanged += OnFeaturePropertyChanged;
         TrayIcon.SetIcons(this, [_tray]);
     }
 
@@ -126,6 +127,79 @@ internal sealed partial class App : Application, IDisposable
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.Overall)) UpdateTray();
+    }
+
+    private void OnFeaturePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(FeatureViewModel.IsOn) or nameof(FeatureViewModel.CanToggle)) RefreshTrayMenu();
+    }
+
+    private void OnTrayStateChanged(object? sender, EventArgs e) => RefreshTrayMenu();
+
+    private TrayMenuState CurrentTrayState()
+    {
+        var vm = _viewModel!;
+        var dns = vm.Features.Single(f => f.Feature == Feature.DnsRouting);
+        var sni = vm.Features.Single(f => f.Feature == Feature.SniProxy);
+        return new TrayMenuState(dns.IsOn, sni.IsOn, dns.CanToggle, sni.CanToggle, vm.DisableAllCommand.CanExecute(null), vm.CheckUpdateCommand.CanExecute(null));
+    }
+
+    private void RefreshTrayMenu()
+    {
+        if (_trayMenu is null || _viewModel is null) return;
+        ApplyTrayMenu(TrayMenuModel.Build(CurrentTrayState()));
+    }
+
+    /// <summary>Dựng mục một lần, sau đó chỉ cập nhật chữ/dấu tích/trạng thái bấm được (không dựng lại menu đang mở).</summary>
+    private void ApplyTrayMenu(IReadOnlyList<TrayMenuEntry> entries)
+    {
+        if (_trayItems!.Count != entries.Count)
+        {
+            _trayMenu!.Items.Clear();
+            _trayItems.Clear();
+            foreach (var entry in entries)
+            {
+                NativeMenuItemBase item = entry.Action == TrayAction.Separator ? new NativeMenuItemSeparator() : CreateTrayItem(entry);
+                _trayItems.Add(item);
+                _trayMenu.Items.Add(item);
+            }
+        }
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (_trayItems[i] is not NativeMenuItem item) continue;
+            var entry = entries[i];
+            item.Header = entry.Text;
+            item.IsEnabled = entry.Enabled;
+            if (entry.Checkable) item.IsChecked = entry.Checked;
+        }
+    }
+
+    private NativeMenuItem CreateTrayItem(TrayMenuEntry entry)
+    {
+        var item = new NativeMenuItem(entry.Text) { IsEnabled = entry.Enabled };
+        if (entry.Checkable)
+        {
+            item.ToggleType = NativeMenuItemToggleType.CheckBox;
+            item.IsChecked = entry.Checked;
+        }
+        var action = entry.Action;
+        if (action != TrayAction.None) item.Click += (_, _) => RunTrayAction(action);
+        return item;
+    }
+
+    /// <summary>Bật/tắt, kiểm cập nhật, Tắt hết đi qua đúng lệnh của VM (cùng xác nhận, cùng xử lý lỗi).</summary>
+    private void RunTrayAction(TrayAction action)
+    {
+        var vm = _viewModel!;
+        switch (action)
+        {
+            case TrayAction.ToggleDns: vm.Features.Single(f => f.Feature == Feature.DnsRouting).ToggleCommand.Execute(null); break;
+            case TrayAction.ToggleSni: vm.Features.Single(f => f.Feature == Feature.SniProxy).ToggleCommand.Execute(null); break;
+            case TrayAction.Open: ShowWindow(); break;
+            case TrayAction.CheckUpdate: vm.CheckUpdateCommand.Execute(null); break;
+            case TrayAction.DisableAll: vm.DisableAllCommand.Execute(null); break;
+            case TrayAction.Quit: _ = QuitAsync(); break;
+        }
     }
 
     /// <summary>Icon khác nhau cả về hình (có nền / không nền / có huy hiệu đỏ), không chỉ màu (KH6 3.4). Đang xử lý dùng lại icon Bật/Tắt.</summary>
@@ -213,7 +287,13 @@ internal sealed partial class App : Application, IDisposable
     {
         _viewModel?.Stop();
         _viewModel?.Dispose();
-        if (_viewModel is not null) _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.DisableAllCommand.CanExecuteChanged -= OnTrayStateChanged;
+            _viewModel.CheckUpdateCommand.CanExecuteChanged -= OnTrayStateChanged;
+            foreach (var feature in _viewModel.Features) feature.PropertyChanged -= OnFeaturePropertyChanged;
+        }
         if (_tray is null) return;
         _tray.IsVisible = false;
         _tray.Dispose();

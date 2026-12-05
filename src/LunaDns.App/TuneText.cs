@@ -19,6 +19,15 @@ internal static class TuneText
     public static string Chosen(DohProvider doh, TuneCandidate candidate) =>
         Strings.Format(nameof(Strings.TuneChosenFormat), DohName(doh), Candidate(candidate));
 
+    /// <summary>Nối câu "Bỏ qua N tên miền không vào được: …" vào <paramref name="status"/> khi có host bị loại khỏi tiêu chí.</summary>
+    public static string WithSkipped(string status, IReadOnlyList<string> skipped)
+    {
+        ArgumentNullException.ThrowIfNull(skipped);
+        return skipped.Count == 0
+            ? status
+            : $"{status} {Strings.Format(nameof(Strings.TuneSkippedFormat), skipped.Count, string.Join(", ", skipped))}";
+    }
+
     public static string Progress(TuneProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);

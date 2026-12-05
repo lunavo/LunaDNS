@@ -18,6 +18,7 @@ Without the rights, a feature shows: *"Không có quyền sửa cấu hình mạ
 
 - The **X** button only shrinks the window to the tray; the app and the switches keep running.
 - Left-click the tray icon, or use the menu **Mở LunaDNS** (Open LunaDNS): shows the window again.
+- The tray menu (macOS: menu bar) has, top to bottom: a status line (not clickable, for example *"DNS: bật · Proxy SNI: tắt"*, "DNS: on · SNI proxy: off"), **Định tuyến DNS** (DNS routing) and **Proxy SNI** (with check marks; click to turn on/off exactly like the switches in the window, with the same confirmation and error messages), **Mở LunaDNS**, **Kiểm tra cập nhật** (Check for updates), **Tắt hết & khôi phục** (Turn all off & restore), **Thoát & khôi phục** (Quit & restore). The menu updates when the state changes.
 - Menu **Thoát & khôi phục** (Quit & restore): turns off every service, undoes all changes, then exits. If some items could not be undone, the app says *"Chưa hoàn tác hết thay đổi. Hãy mở lại LunaDNS hoặc chạy LunaDNS.exe --cleanup."* ("Not all changes were undone. Open LunaDNS again or run LunaDNS.exe --cleanup.")
 
 ## Sign-out, shutdown
@@ -26,6 +27,6 @@ The app tries to undo everything within 4 seconds when the session ends. This ti
 
 ## Notes
 
-- It does not start with Windows (there is no start-with-PC option yet).
+- To have the app open at sign-in, tick **Tự chạy khi đăng nhập** (Start at sign-in) in the **Gỡ & dọn** (Remove & clean up) zone (off by default). The app opens straight to the tray (the `--minimized` flag) about 10 seconds after you sign in, and still [turns the switches back on](03-switches.md#turn-back-on-automatically-tự-bật-lại) as in a normal start. Windows: a `\LunaDNS\Autostart` task in Task Scheduler that runs elevated, so there is no UAC prompt at sign-in; the portable version works too, the task points at the current exe. If the exe has moved, the box says *"đường dẫn cũ, bật lại để sửa"* ("old path, turn on again to fix"). `--uninstall` and the **Gỡ khỏi máy** button delete the task.
 - When the app is ended with Task Manager (kill), the changes are **not** undone right away: see [Uninstall and cleanup after a crash](07-uninstall-and-cleanup.md).
 - On every run (including the command line), the app locks down the permissions of `%ProgramData%\LunaDNS`: only SYSTEM and Administrators can write to it. If it cannot lock it, the app writes a warning to the log and keeps running.

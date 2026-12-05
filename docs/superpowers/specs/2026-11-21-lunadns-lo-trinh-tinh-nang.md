@@ -14,6 +14,9 @@ trước khi code. Tài liệu này chỉ chốt phạm vi và thứ tự.
 | D4 | **Cập nhật danh sách tên miền theo lớp** | Accesser `rules.toml`, Flowseal *Update IPSet List* | Lớp 1 đóng kèm (luôn có); lớp 2 file từ xa trên GitHub Releases, có ký số, chỉ lấy khi mạng đã thông, lỗi thì giữ bản cũ, có công tắc tắt; lớp 3 tên miền tuỳ chỉnh không bao giờ bị ghi đè. |
 | D5 | **Gom trạng thái / thử / cập nhật / gỡ về một chỗ** | menu `service.bat` của Flowseal | Sắp lại giao diện theo việc người dùng muốn làm; không thêm chức năng mới. |
 
+Cập nhật 05/12/2026: lộ trình 0.13.0 ("Kết luận rõ ràng"), 0.14.0 và sau SignPath ở
+[2026-12-05-lunadns-clear-verdict-design.md](2026-12-05-lunadns-clear-verdict-design.md).
+
 ## Thứ tự làm
 
 1. **D1** và **D2**: độc lập với nhau, mỗi cái gói gọn trong Core (proxy / DoH stub) + một ô ở Nâng cao.

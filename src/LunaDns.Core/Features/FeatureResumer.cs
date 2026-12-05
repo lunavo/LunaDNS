@@ -16,7 +16,7 @@ public sealed partial class FeatureResumer
 
     private readonly FeatureSet _features;
     private readonly Func<AppSettings> _settings;
-    private readonly Action<AppSettings> _save;
+    private readonly Action<Func<AppSettings, AppSettings>> _update;
     private readonly IReadOnlyList<TimeSpan> _retryDelays;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
@@ -28,13 +28,23 @@ public sealed partial class FeatureResumer
     /// <param name="save">Ghi settings.json (có thể ném IOException/UnauthorizedAccessException; lỗi chỉ được log).</param>
     public FeatureResumer(FeatureSet features, Func<AppSettings> settings, Action<AppSettings> save,
         IReadOnlyList<TimeSpan>? retryDelays = null, TimeProvider? time = null, ILogger? logger = null)
+        : this(features, settings, ReadModifyWrite(settings, save ?? throw new ArgumentNullException(nameof(save))), retryDelays, time, logger)
+    {
+    }
+
+    /// <param name="update">
+    /// Đọc-sửa-ghi settings.json trong một khoá chung với các lệnh khác (daemon macOS: <see cref="SettingsHolder.Update"/>, E4).
+    /// Có thể ném IOException/UnauthorizedAccessException; lỗi chỉ được log.
+    /// </param>
+    public FeatureResumer(FeatureSet features, Func<AppSettings> settings, Action<Func<AppSettings, AppSettings>> update,
+        IReadOnlyList<TimeSpan>? retryDelays = null, TimeProvider? time = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(save);
+        ArgumentNullException.ThrowIfNull(update);
         _features = features;
         _settings = settings;
-        _save = save;
+        _update = update;
         _retryDelays = retryDelays ?? DefaultRetryDelays;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger.Instance;
@@ -154,14 +164,19 @@ public sealed partial class FeatureResumer
         }
     }
 
+    private static Action<Func<AppSettings, AppSettings>> ReadModifyWrite(Func<AppSettings> settings, Action<AppSettings> save) =>
+        change =>
+        {
+            var current = settings();
+            var next = change(current);
+            if (next != current) save(next);
+        };
+
     private bool Save(Func<AppSettings, AppSettings> change)
     {
-        var current = _settings();
-        var next = change(current);
-        if (next == current) return true;
         try
         {
-            _save(next);
+            _update(change);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

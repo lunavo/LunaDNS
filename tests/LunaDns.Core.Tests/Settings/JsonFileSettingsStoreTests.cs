@@ -197,10 +197,67 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SkippedUpdateVersion_IsOptionalAndRoundTrips()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, """{ "AutoResume": false }""");
+        var store = new JsonFileSettingsStore(path);
+        Assert.Null(store.Load().SkippedUpdateVersion);
+
+        store.Save(new AppSettings { SkippedUpdateVersion = "0.12.0" });
+        Assert.Equal("0.12.0", store.Load().SkippedUpdateVersion);
+    }
+
+    [Fact]
     public void RememberPerNetworkFalse_RoundTrips()
     {
         var store = new JsonFileSettingsStore(PathOf("settings.json"));
         store.Save(new AppSettings { RememberPerNetwork = false });
         Assert.False(store.Load().RememberPerNetwork);
+    }
+
+    [Fact]
+    public void LockedFile_Throws_InsteadOfLoadingDefaultsThatTheNextSaveWouldWrite()
+    {
+        var path = PathOf("settings.json");
+        new JsonFileSettingsStore(path).Save(new AppSettings { RememberPerNetwork = false });
+        var before = File.ReadAllBytes(path);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => new JsonFileSettingsStore(path).Load());
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task BrieflyLockedFile_IsReadAfterRetrying()
+    {
+        var path = PathOf("settings.json");
+        new JsonFileSettingsStore(path).Save(new AppSettings { RememberPerNetwork = false });
+        var release = LockBriefly(path, TimeSpan.FromMilliseconds(100));
+
+        Assert.False(new JsonFileSettingsStore(path).Load().RememberPerNetwork);
+        await release;
+    }
+
+    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
+    private static Task LockBriefly(string path, TimeSpan after)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        return Task.Run(async () =>
+        {
+            await Task.Delay(after);
+            await locked.DisposeAsync();
+        });
+    }
+
+    [Fact]
+    public void CorruptFile_WhoseQuarantineFails_StillLoadsDefaults()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, "{ not json");
+        // Mở giữ file (cho đọc, không cho đổi tên) để File.Move ném IOException trên Windows.
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(new AppSettings(), new JsonFileSettingsStore(path).Load());
     }
 }

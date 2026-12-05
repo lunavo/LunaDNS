@@ -11,12 +11,21 @@ namespace LunaDns.App.NetworkProfiles;
 /// <summary>
 /// Hồ sơ theo mạng (spec 2026-11-28). Chạy trên luồng UI. Mạng có hồ sơ: áp tổ hợp đã lưu. Mạng mới hoặc hồ sơ cũ (Stale):
 /// Kiểm tra ngầm nhóm Steam, đạt thì lưu, bị chặn thì hiện banner. Đang bận thì bỏ lượt, chạy lại khi hết bận.
+/// <see cref="Dispose"/> (khi thoát app) huỷ hẹn giờ kiểm lại và lượt kiểm tra kết nối đang chạy.
 /// </summary>
 internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore store, INetworkProfileHost host, TimeProvider time, ILogger logger)
+    : IDisposable
 {
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _connectivity;
+    private bool _disposed;
     private CancellationTokenSource? _run;
     private NetworkId? _handled;
     private bool _applied;
+    private CancellationTokenSource? _recheck;
+    private int _recheckAttempt;
+    private static readonly TimeSpan FirstRecheck = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxRecheck = TimeSpan.FromMinutes(10);
 
     public NetworkSnapshot? Network { get; private set; }
 
@@ -48,7 +57,10 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     public Task OnNetworkChangedAsync(NetworkSnapshot? snapshot)
     {
+        if (_disposed) return Task.CompletedTask;
         _run?.Cancel();
+        CancelRecheck();
+        CancelConnectivity();
         _handled = null;
         Network = snapshot;
         _applied = false;
@@ -57,11 +69,22 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         return HandleAsync();
     }
 
-    public Task OnBusyEndedAsync() => Network?.Id == _handled ? Task.CompletedTask : HandleAsync();
+    public Task OnBusyEndedAsync() => Network?.Id == _handled || _recheck is not null ? Task.CompletedTask : HandleAsync();
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _run?.Cancel();
+        CancelRecheck();
+        CancelConnectivity();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
 
     private async Task HandleAsync()
     {
-        if (Network is not { } net || !host.RememberPerNetwork || !(host.Status.DnsRouting || host.Status.SniProxy)) return;
+        if (_disposed || Network is not { } net || !host.RememberPerNetwork || !(host.Status.DnsRouting || host.Status.SniProxy)) return;
         if (host.IsBusy) return; // OnBusyEndedAsync chạy lại
         // Đánh dấu trước khi chạy: MainViewModel gọi OnBusyEndedAsync ngay khi RunBusyAsync xong, trước khi lượt này chạy tiếp.
         // Lượt bị huỷ thì OnNetworkChangedAsync đã xoá _handled; lượt lỗi thì chờ lần đổi mạng sau, không thử lại liên tục.
@@ -123,7 +146,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
     public async Task OnCheckCompletedAsync(IReadOnlyList<ProbeResult> results)
     {
         ArgumentNullException.ThrowIfNull(results);
-        if (Network is not { } net || !host.RememberPerNetwork) return;
+        if (_disposed || Network is not { } net || !host.RememberPerNetwork) return;
         // Người dùng bỏ nhóm Steam ở khu Tên miền: lần Kiểm tra này không nói gì về Steam, không được coi là bị chặn.
         if (!results.Any(r => ProbeTargets.Steam.Contains(r.Host, StringComparer.OrdinalIgnoreCase))) return;
         // Kiểm tra của người dùng đã trả lời cho mạng này: hết bận thì không Kiểm tra ngầm lại (lúc mở app hai việc trùng nhau).
@@ -138,12 +161,98 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         {
             if (await host.GetTuningAsync() is { } tuning) Save(net, tuning.Doh, tuning.Candidate);
             ShowBlocked = false;
+            CancelRecheck();
             LogSaved(logger, net.Id.Short);
             return;
         }
+        // D7: chưa ra được Internet (captive portal, Wi-Fi chưa đăng nhập) thì không kết luận "bị chặn Steam".
+        // Đổi mạng hoặc thoát app thì huỷ lượt kiểm tra kết nối, không kết luận gì.
+        if (await CheckConnectivityAsync() is not { } connectivity || Network?.Id != net.Id) return;
+        if (connectivity != ConnectivityState.Online)
+        {
+            ShowBlocked = false;
+            _handled = null; // lượt này chưa trả lời được gì; lượt kiểm lại phải được chạy
+            LogNotConnected(logger, net.Id.Short);
+            ScheduleRecheck(net);
+            return;
+        }
+        CancelRecheck();
         if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
         ShowBlocked = true;
         LogBlocked(logger, net.Id.Short);
+    }
+
+    /// <summary>Null khi lượt kiểm tra bị huỷ (đổi mạng, thoát app).</summary>
+    private async Task<ConnectivityState?> CheckConnectivityAsync()
+    {
+        if (_disposed) return null;
+        var source = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var previous = Interlocked.Exchange(ref _connectivity, source);
+        previous?.Cancel();
+        try
+        {
+            return await host.CheckConnectivityAsync(source.Token);
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _connectivity, null, source);
+            source.Dispose();
+        }
+    }
+
+    private void CancelConnectivity()
+    {
+        try
+        {
+            Interlocked.Exchange(ref _connectivity, null)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Lượt kiểm tra vừa xong và đã dọn nguồn huỷ: không còn gì để huỷ.
+        }
+    }
+
+    private void CancelRecheck()
+    {
+        var recheck = Interlocked.Exchange(ref _recheck, null);
+        recheck?.Cancel();
+        _recheckAttempt = 0;
+    }
+
+    /// <summary>D7: kiểm lại sau 30 s, 60 s, 120 s ... tối đa 10 phút mỗi lần; huỷ khi đổi mạng hoặc khi đã trả lời được.</summary>
+    private void ScheduleRecheck(NetworkSnapshot net)
+    {
+        var previous = Interlocked.Exchange(ref _recheck, null);
+        previous?.Cancel();
+        var delay = TimeSpan.FromTicks(Math.Min(FirstRecheck.Ticks << Math.Min(_recheckAttempt, 10), MaxRecheck.Ticks));
+        _recheckAttempt++;
+        var source = new CancellationTokenSource();
+        _recheck = source;
+        _ = RecheckAsync(net, delay, source);
+    }
+
+    private async Task RecheckAsync(NetworkSnapshot net, TimeSpan delay, CancellationTokenSource source)
+    {
+        try
+        {
+            await Task.Delay(delay, time, source.Token);
+            if (!ReferenceEquals(_recheck, source) || Network?.Id != net.Id) return;
+            _recheck = null; // để OnBusyEndedAsync chạy lại được nếu lượt này gặp lúc bận
+            _handled = null;
+            await HandleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Đổi mạng hoặc đã có câu trả lời: thôi kiểm lại.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRunFailed(logger, net.Id.Short, ex.GetType().Name);
+        }
     }
 
     public void OnTuneSucceeded(DohProvider doh, TuneCandidate candidate)
@@ -151,6 +260,30 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         if (Network is not { } net || !host.RememberPerNetwork) return;
         Save(net, doh, candidate);
         ShowBlocked = false;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// D2: người dùng chỉnh tay Nâng cao. Mạng hiện tại đã có hồ sơ thì hồ sơ theo giá trị mới, để đổi mạng qua lại
+    /// không áp lại cấu hình cũ. Chưa có hồ sơ thì không tạo: hồ sơ chỉ ra đời sau Kiểm tra đạt hoặc Tìm cấu hình.
+    /// </summary>
+    public void OnManualTuningChanged(DohProvider doh, TuneCandidate candidate)
+    {
+        if (Network is not { } net || !host.RememberPerNetwork || store.Find(net.Id.Value) is not { } profile) return;
+        var now = time.GetUtcNow();
+        Guard(net, () => store.Upsert(profile with { Doh = doh, Candidate = candidate, Stale = false, LastSeen = now }));
+        LogManualUpdated(logger, net.Id.Short);
+        Changed?.Invoke();
+    }
+
+    /// <summary>D4: mọi mạng đã lưu, mới dùng trước, cho danh sách ở mục Bảo trì.</summary>
+    public IReadOnlyList<NetworkProfile> SavedNetworks => [.. store.All.OrderByDescending(p => p.LastSeen)];
+
+    /// <summary>D4: quên một mạng trong danh sách (không nhất thiết là mạng hiện tại).</summary>
+    public void ForgetSaved(string id)
+    {
+        Guard(Network, () => store.Remove(id));
+        if (Network?.Id.Value == id) _applied = false;
         Changed?.Invoke();
     }
 
@@ -207,6 +340,12 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra đạt, đã lưu")]
     private static partial void LogSaved(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: chưa thông mạng, kiểm lại sau")]
+    private static partial void LogNotConnected(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: đã cập nhật theo chỉnh tay ở Nâng cao")]
+    private static partial void LogManualUpdated(ILogger logger, string network);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra bị chặn")]
     private static partial void LogBlocked(ILogger logger, string network);

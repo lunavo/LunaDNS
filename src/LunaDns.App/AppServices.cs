@@ -49,6 +49,9 @@ internal sealed partial class AppServices : IAsyncDisposable
 
     public AppPaths Paths { get; }
 
+    /// <summary>D7: kiểm tra mạng đã ra Internet chưa (HTTP thường tới điểm đối chứng). Test thay bằng bản giả.</summary>
+    public ConnectivityCheck Connectivity { get; set; } = new(ConnectivityCheck.CreateHandler());
+
     public ILoggerFactory LoggerFactory { get; }
 
     public IFeatureController Features { get; }
@@ -229,6 +232,17 @@ internal sealed partial class AppServices : IAsyncDisposable
         return result.Success || restoreError is null ? result : result with { Message = $"{result.Message} {restoreError}" };
     }
 
+    /// <summary>
+    /// D1 áp nóng sau khi người dùng chỉnh: settings đã lưu lúc chỉnh (luồng UI), ở đây chỉ đẩy bản đang lưu xuống FeatureSet
+    /// (Windows) hoặc daemon (macOS) và KHÔNG ghi lại settings.json. Ghi lại sau khi chờ câu trả lời sẽ đè chỉnh tay mới hơn
+    /// (50 → 80 trong lúc áp 50) và ghi settings từ luồng nền. Lỗi áp thì báo; settings giữ bản người dùng chọn.
+    /// </summary>
+    public Task<TuningApplyResult> ApplySavedTuningAsync()
+    {
+        var settings = Settings;
+        return Features.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate());
+    }
+
     /// <summary>Lưu settings.json; lỗi ghi file thì trả lời cho người dùng thay vì ném (Settings giữ nguyên).</summary>
     private bool TrySaveSettings(AppSettings settings, out string? error)
     {
@@ -265,7 +279,15 @@ internal sealed partial class AppServices : IAsyncDisposable
     public Task<IReadOnlyList<ProbeResult>> ProbeSteamAsync(CancellationToken cancellationToken) =>
         _probes.RunAsync(ProbeTargets.Steam, cancellationToken);
 
-    public Task<int> ShutdownAsync(ShutdownReason reason) => Features.ShutdownAsync(reason);
+    private volatile bool _serviceRemoved;
+
+    /// <summary>
+    /// macOS: dịch vụ nền vừa được gỡ (osascript thành công; nó đã tự hoàn tác khi nhận SIGTERM). Lần thoát sau đó không gửi
+    /// disable-all/shutdown tới dịch vụ không còn, để không hiện hộp "không chắc đã khôi phục".
+    /// </summary>
+    public void MarkServiceRemoved() => _serviceRemoved = true;
+
+    public Task<int> ShutdownAsync(ShutdownReason reason) => _serviceRemoved ? Task.FromResult(0) : Features.ShutdownAsync(reason);
 
     public async ValueTask DisposeAsync()
     {

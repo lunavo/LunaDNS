@@ -16,7 +16,7 @@ Download from the Release page: `LunaDNS-<version>-macos-arm64.dmg` (Apple Silic
    Only do this if you trust where you downloaded it from.
 3. Click **Cài dịch vụ nền** (Install background service) on the banner and enter your password (see the Interface section). The install command only copies the folder `LunaDNS.app/Contents/MacOS/daemon/` to `/Library/PrivilegedHelperTools/vn.lunavo.lunadns/` and removes the quarantine flag on the copy, so launchd can run the background service.
 
-To uninstall: `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (or `sudo lunadns uninstall` if the Mac has `/usr/local/bin`), then drag LunaDNS from Applications to the Trash.
+To uninstall: use the **Gỡ khỏi máy** (Remove from this PC) button in the app's **Gỡ & dọn** (Remove & clean up) zone (it asks for the admin password as the install did, runs `lunadns uninstall`, then quits the app), or in Terminal `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (or `sudo lunadns uninstall` if the Mac has `/usr/local/bin`), then drag LunaDNS from Applications to the Trash. The uninstall command also deletes the **Tự chạy khi đăng nhập** (Start at sign-in) LaunchAgent if there is one.
 
 ## How it works
 
@@ -72,8 +72,10 @@ The window has the same four zones as on Windows (Kiểm tra, Trạng thái, C�
 - **Cài lại dịch vụ nền** while features are on: the new background service turns them back on. When upgrading from an old version that does not remember (0.10.0 or earlier), the app takes a snapshot before installing and turns things back on afterwards; if the Turn back on box is off, the app shows a band with a **Bật lại** (Turn back on) button.
 - The **Find a configuration that works** button is available on macOS: the background service checks, applies and saves the result. An older background service must be reinstalled (**Cài lại dịch vụ nền**) before it can apply. There is no custom DoH field.
 - The **Tự cập nhật danh sách tên miền** (Auto-update domain list) row (in the **Cập nhật** zone) is available on macOS: the background service verifies the signature, applies and saves the list (`DomainListUpdates` lives in `/Library/Application Support/LunaDNS/settings.json`). If the row is missing, the background service is an older version: click **Cài lại dịch vụ nền** (Reinstall background service).
-- The **Kiểm tra** (Check) zone has no **Nâng cao** (Advanced) section yet (split type, delay, DoH): the background service uses the default settings.
-- There is no **Gỡ khỏi máy** (Remove from this PC) button: the **Gỡ & dọn** (Remove & clean up) zone shows a line telling you to uninstall with `sudo lunadns uninstall`.
+- The **Kiểm tra** (Check) zone has the **Nâng cao** (Advanced) section (split type, delay, built-in DoH servers): changes are sent to the background service and apply right away, with no need to turn a switch off and on. The **Tự nhập** (Custom) DoH option is not there yet. An older background service needs **Cài lại dịch vụ nền** (Reinstall background service).
+- The **Tự chạy khi đăng nhập** (Start at sign-in) box (in **Gỡ & dọn**) creates the LaunchAgent `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`: it takes effect from the **next** sign-in, and the app must be in `/Applications` (run from anywhere else, the LaunchAgent points at the wrong path). Turning it on or off needs no admin password.
+- The menu bar menu has a status line, the two switches with check marks, **Mở LunaDNS**, **Kiểm tra cập nhật**, **Tắt hết & khôi phục**, **Thoát & khôi phục**.
+- The **Gỡ khỏi máy** (Remove from this PC) button is available on macOS: it runs `lunadns uninstall` through the same admin-password box as **Cài dịch vụ nền**, then the app quits.
 - The interface's settings and log are in `~/Library/Application Support/LunaDNS` (with `gui.lock` and `gui.sock` so that only one interface runs; if you open it a second time, the running window comes up).
 - **Chẩn đoán** (Diagnose) writes a report to the Desktop: LunaDNS's `/etc/resolver` files, the services using LunaDNS's PAC, the hosts lines, the background service version, the number of journal entries (the background service's journal belongs to root, so the interface cannot read its contents), the last 200 lines of the interface's log and **the last 200 lines of the background service's log** (the service has already masked the user name, machine name and LAN IPs). The message bar has a **Hiện trong Finder** (Show in Finder) button that opens the report file. An older background service cannot send its log yet: the report has one line asking you to **Cài lại dịch vụ nền** (Reinstall background service).
 - The **Mở thư mục log** (Open log folder) button, next to Diagnose, opens `~/Library/Application Support/LunaDNS/logs`, the interface's log.
@@ -124,7 +126,7 @@ You should see `nameserver[0] : 127.0.0.1` and `port : 15353`. Note that `dig`/`
 - **VPNs** (Surfshark, IPVanish...) when on may push their own DNS for every domain and override `/etc/resolver`. Tailscale MagicDNS also uses `/etc/resolver`, but only for the tailnet's domain names, and does not touch Steam.
 - **SNI proxy:** it has not been verified whether Steam on macOS follows the system PAC for every connection. If the Store still does not load, the cause is usually SNI filtering on a connection that does not follow the PAC.
 - `networksetup` has no command to delete a PAC URL: for a service that had no PAC to begin with, turning LunaDNS off only **disables** auto-proxy, and the URL `http://127.0.0.1:1808x/proxy.pac` stays behind in the disabled state (harmless). A service that had its own PAC gets its original URL and state back.
-- A network service that appears after the SNI proxy was turned on (for example you plug in another card) will not have the PAC until the next time you turn it on.
+- A network service that appears after the SNI proxy was turned on (for example you plug in another card): the background service scans the list every 30 seconds and sets the PAC on the new service (journaled, so it can be undone).
 
 ## Packaging (.app, .dmg)
 

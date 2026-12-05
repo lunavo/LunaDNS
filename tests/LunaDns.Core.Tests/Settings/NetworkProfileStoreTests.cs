@@ -73,4 +73,45 @@ public sealed class NetworkProfileStoreTests : IDisposable
         store.Clear();
         Assert.Empty(new NetworkProfileStore(FilePath).All);
     }
+
+    [Fact]
+    public void LockedFile_Throws_InsteadOfStartingEmpty()
+    {
+        new NetworkProfileStore(FilePath).Upsert(Profile("a", T0));
+        var before = File.ReadAllBytes(FilePath);
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => new NetworkProfileStore(FilePath));
+
+        Assert.Equal(before, File.ReadAllBytes(FilePath));
+    }
+
+    [Fact]
+    public async Task BrieflyLockedFile_IsReadAfterRetrying()
+    {
+        new NetworkProfileStore(FilePath).Upsert(Profile("a", T0));
+        var release = LockBriefly(FilePath, TimeSpan.FromMilliseconds(100));
+
+        Assert.Single(new NetworkProfileStore(FilePath).All);
+        await release;
+    }
+
+    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
+    private static Task LockBriefly(string path, TimeSpan after)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        return Task.Run(async () =>
+        {
+            await Task.Delay(after);
+            await locked.DisposeAsync();
+        });
+    }
+
+    [Fact]
+    public void CorruptFile_WhoseQuarantineFails_StartsEmpty()
+    {
+        File.WriteAllText(FilePath, "{ not json");
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Empty(new NetworkProfileStore(FilePath).All);
+    }
 }

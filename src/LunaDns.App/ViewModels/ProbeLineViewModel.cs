@@ -29,6 +29,13 @@ internal sealed record ProbeLineViewModel(string Group, string Detail, Tone Tone
         return new ProbeLineViewModel(Strings.GroupName(group.Group), detail, tone);
     }
 
+    /// <summary>D7: mạng chưa thông thì mọi dòng "Không vào được" đổi thành câu này (không nói "bị chặn").</summary>
+    public static ProbeLineViewModel NetworkDown(ProbeGroupSummary group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return new ProbeLineViewModel(Strings.GroupName(group.Group), Strings.NetworkDownLine, Tone.Warning);
+    }
+
     /// <summary>
     /// Tuỳ chỉnh gồm nhiều trang không liên quan nên đếm thay cho một kết luận (mockup 1.2): DNS/SNI là "giúp được",
     /// Unreachable là "không giúp được". Toàn bộ bình thường thì dùng dòng thường.

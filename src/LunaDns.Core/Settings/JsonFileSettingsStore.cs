@@ -1,4 +1,5 @@
-using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Features;
@@ -6,8 +7,10 @@ using LunaDns.Core.Features;
 namespace LunaDns.Core.Settings;
 
 /// <summary>Lưu <see cref="AppSettings"/> ra file: ghi file tạm rồi thay. File hỏng thì cất sang bên cạnh và dùng mặc định.</summary>
-public sealed class JsonFileSettingsStore(string path)
+public sealed class JsonFileSettingsStore(string path, ILogger? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     /// <summary>Số dòng tên miền Tuỳ chỉnh bị bỏ ở lần <see cref="Load"/> gần nhất.</summary>
     public int DroppedDomains { get; private set; }
 
@@ -17,7 +20,8 @@ public sealed class JsonFileSettingsStore(string path)
         if (!File.Exists(path)) return new AppSettings();
         try
         {
-            var bytes = WithoutBom(File.ReadAllBytes(path));
+            var raw = AtomicFile.Read(path, _logger);
+            var bytes = WithoutBom(raw);
             var loaded = JsonSerializer.Deserialize(bytes.Span, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
 #pragma warning disable CA1508 // JSON "Domains": null ghi đè giá trị mặc định, nên vẫn có thể null lúc chạy.
             var domains = (loaded.Domains ?? new DomainSelection()).Sanitized(out var dropped);
@@ -40,8 +44,7 @@ public sealed class JsonFileSettingsStore(string path)
         catch (JsonException)
         {
             // Cùng cách với JsonFileJournalStore: giữ file hỏng để chẩn đoán, không chặn app.
-            var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-            File.Move(path, $"{path}.corrupt-{stamp}");
+            AtomicFile.Quarantine(path, _logger);
             return new AppSettings();
         }
     }
@@ -61,9 +64,6 @@ public sealed class JsonFileSettingsStore(string path)
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temp = path + ".tmp";
-        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJsonContext.Default.AppSettings));
-        File.Move(temp, path, overwrite: true);
+        AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(settings, SettingsJsonContext.Default.AppSettings));
     }
 }

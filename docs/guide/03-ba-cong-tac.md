@@ -15,7 +15,7 @@ Cửa sổ chính chia theo việc bạn muốn làm, từ trên xuống:
 | **Kiểm tra** | Kết quả kiểm theo nhóm, **Kiểm tra**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán**; ngay dưới là mục **Nâng cao** (chỉ Windows) | [Kiểm tra và đề xuất](04-kiem-tra-va-de-xuat.md), [Nâng cao](05-nang-cao.md) |
 | **Trạng thái** | Hai công tắc, ô **Tự bật lại** và mục **TÊN MIỀN** | trang này |
 | **Cập nhật** | Dòng *"Đang dùng LunaDNS x.y.z"*, **Kiểm tra cập nhật**, **Tự cập nhật danh sách tên miền** | [Cài đặt](01-cai-dat.md#nâng-cấp), [Tự cập nhật danh sách](#tự-cập-nhật-danh-sách) |
-| **Gỡ & dọn** | **Tắt hết & khôi phục**, **Gỡ khỏi máy** (bản Setup) hoặc dòng chỉ cách gỡ (bản portable, macOS) | [Tắt](#tắt), [Gỡ và dọn](07-go-va-don-dep.md) |
+| **Gỡ & dọn** | **Tắt hết & khôi phục**, **Gỡ khỏi máy** (bản Setup, và macOS), ô **Tự chạy khi đăng nhập**, **Xoá mọi cấu hình theo mạng**, danh sách **Mạng đã lưu**; bản portable thì có thêm dòng chỉ cách gỡ | [Tắt](#tắt), [Mạng đã lưu](#mạng-đã-lưu), [Tự chạy khi đăng nhập](#tự-chạy-khi-đăng-nhập), [Gỡ và dọn](07-go-va-don-dep.md) |
 
 Các dải báo (thông báo, có bản mới, dịch vụ nền macOS) luôn hiện ở đầu cửa sổ.
 
@@ -27,6 +27,7 @@ Các dải báo (thông báo, có bản mới, dịch vụ nền macOS) luôn hi
 - Thêm **một luật NRPT** tên hiển thị "LunaDNS", Comment bắt đầu bằng `LunaDNS `, gồm các tên miền nhóm **Steam** (`steampowered.com`, `steamcommunity.com`, `steamstatic.com`, `steam-chat.com`, `steamusercontent.com`, `steamgames.com`, `steamcontent.com`, `steamserver.net`, `counter-strike.net`, `dota2.com`, `valvesoftware.com`; mỗi tên có cả dạng domain con), trỏ về `127.0.0.1`.
 - Luật của phần mềm khác (VPN, Tailscale…) không bị sửa hay xoá. Nếu một phần mềm khác đã định tuyến DNS cho chính các tên miền này, app không bật và báo *"Một phần mềm khác (VPN, Tailscale…) đang định tuyến DNS cho chính các tên miền này."*
 - Lỗi cổng 53 bận: *"Cổng DNS 53 trên 127.0.0.1 đang bị chương trình khác dùng."*
+- **Windows:** nếu luật DNS của phần mềm khác đã chiếm một số tên miền, app vẫn bật cho các tên miền còn lại và thẻ hiện cảnh báo vàng *"Bỏ qua N tên miền vì đã có luật DNS của phần mềm khác: …"* (macOS chưa có cảnh báo này).
 
 ## Proxy SNI
 
@@ -86,6 +87,17 @@ Khi một cấu hình cho Steam đi qua được (sau **Tìm cấu hình hợp m
 
 Khu Trạng thái hiện mạng đang dùng và mạng đó đã có cấu hình lưu hay chưa. Không gửi gì ra ngoài; hồ sơ nằm trong `profiles.json` cạnh `settings.json`. **Quên mạng này** ở khu Trạng thái và **Xoá mọi cấu hình theo mạng** ở khu Gỡ & dọn dùng để xoá chúng; Thoát & khôi phục giữ nguyên vì đây không phải thay đổi hệ thống. Bỏ ô **Nhớ cấu hình theo mạng** (dưới ô Tự bật lại) để tắt tính năng.
 
+### Mạng chưa thông (captive portal)
+
+Wi-Fi quán cà phê, khách sạn hay sân bay thường bắt đăng nhập qua một trang web trước khi ra Internet. Lúc đó Steam không vào được là do mạng chưa thông, không phải bị chặn. App thử vài địa chỉ kiểm tra kết nối công khai (của Microsoft, Google, Apple): bị chuyển hướng sang trang đăng nhập hoặc không nối được thì app **không** đánh dấu cấu hình đã lưu là hỏng, **không** hiện dải *"Mạng mới có vẻ chặn Steam."*, mà ghi *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* và tự kiểm lại sau 30 giây, rồi thưa dần tới tối đa 10 phút một lần (dừng khi bạn đổi mạng). Chỉ cần một địa chỉ trả lời đúng là coi như mạng đã thông, nên chặn quảng cáo bằng Pi-hole không làm hỏng việc này. Đăng nhập Wi-Fi xong, bấm **Kiểm tra** nếu không muốn chờ.
+
+### Mạng đã lưu
+
+Khu **Gỡ & dọn** có danh sách **Mạng đã lưu**: mỗi dòng là tên mạng, lần dùng cuối, máy chủ DoH và kiểu cắt gói của cấu hình đã nhớ, kèm nút **Quên** để xoá riêng mạng đó. **Xoá mọi cấu hình theo mạng** xoá cả danh sách. Khi **Nhớ cấu hình theo mạng** bật và mạng hiện tại đã có hồ sơ, chỉnh tay ở [Nâng cao](05-nang-cao.md) cập nhật luôn hồ sơ đó, nên đổi mạng qua lại không áp lại cấu hình cũ.
+
+### Tự chạy khi đăng nhập
+
+Ô **Tự chạy khi đăng nhập** ở khu **Gỡ & dọn**, mặc định tắt. Bật thì LunaDNS mở xuống khay mỗi lần bạn đăng nhập (xem [Khay hệ thống](02-chay-va-quyen-admin.md#khay-hệ-thống)). Trạng thái ô lấy từ hệ thống, không lưu riêng: Windows là tác vụ `\LunaDNS\Autostart-<SID>` riêng cho từng người dùng; macOS là file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, tạo bằng quyền người dùng, không cần mật khẩu admin. Tắt ô thì xoá tác vụ/file đó; `--uninstall` (trình gỡ Windows) và nút **Gỡ khỏi máy** trên macOS cũng xoá. Nếu app đã bị chuyển chỗ, ô báo đường dẫn cũ và có nút **Sửa đường dẫn**. Trên macOS phải đặt LunaDNS.app trong thư mục Applications thì mới bật được.
 ## Chế độ PUBG: chưa hỗ trợ
 
 LunaDNS hiện **không hỗ trợ PUBG**; giao diện không có công tắc hay ô kiểm tra nào cho PUBG. Nếu file hosts còn dòng `# LunaDNS` từ bản thử nghiệm cũ, "Tắt hết & khôi phục" hoặc `--cleanup` sẽ hoàn tác.

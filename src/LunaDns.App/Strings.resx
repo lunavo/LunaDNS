@@ -17,6 +17,8 @@
   <data name="ProbeCoveredFormat" xml:space="preserve"><value>đang né bằng {0}</value></data>
   <data name="ProbeMissingFormat" xml:space="preserve"><value>còn thiếu {0}</value></data>
   <data name="AllOk" xml:space="preserve"><value>Không thấy bị chặn. Không cần bật gì.</value></data>
+  <data name="NetworkDownLine" xml:space="preserve"><value>Mạng chưa thông (cần đăng nhập Wi-Fi?)</value></data>
+  <data name="DnsSkippedWarningFormat" xml:space="preserve"><value>Bỏ qua {0} tên miền vì đã có luật DNS của phần mềm khác: {1}</value></data>
   <data name="UnreachableHint" xml:space="preserve"><value>Một số máy chủ không vào được kể cả khi né chặn. Có thể mạng đang lỗi hoặc máy chủ đang bảo trì.</value></data>
   <data name="ApplyRecommendedButton" xml:space="preserve"><value>Áp dụng đề xuất</value></data>
   <data name="TuneButton" xml:space="preserve"><value>Tìm cấu hình hợp mạng</value></data>
@@ -33,6 +35,7 @@
   <data name="TuneNoChange" xml:space="preserve"><value>Cấu hình hiện tại đã chạy được, không cần đổi.</value></data>
   <data name="TuneDohFailed" xml:space="preserve"><value>Không máy chủ DoH nào trả lời. Cài đặt giữ nguyên.</value></data>
   <data name="TuneNothingWorkedFormat" xml:space="preserve"><value>Không cấu hình nào vào được hết Steam. Vẫn lỗi: {0}. Cài đặt giữ nguyên.</value></data>
+  <data name="TuneSkippedFormat" xml:space="preserve"><value>Bỏ qua {0} tên miền không vào được: {1}.</value></data>
   <data name="TuneCancelled" xml:space="preserve"><value>Đã dừng, cài đặt giữ nguyên.</value></data>
   <data name="TuneFoundNotAppliedFormat" xml:space="preserve"><value>Tìm được {0}. {1}</value></data>
   <data name="SettingsSaveFailedFormat" xml:space="preserve"><value>Không ghi được settings.json: {0}</value></data>
@@ -58,6 +61,8 @@
   <data name="UpdateCheckFailed" xml:space="preserve"><value>Không kiểm tra được cập nhật. Thử lại sau, hoặc mở trang Releases của LunaDNS trên GitHub.</value></data>
   <data name="UpdateBannerFormat" xml:space="preserve"><value>Đã có LunaDNS {0} (bạn đang dùng {1}).</value></data>
   <data name="UpdateDownloadButton" xml:space="preserve"><value>Tải</value></data>
+  <data name="UpdateReleaseNotesButton" xml:space="preserve"><value>Xem ghi chú</value></data>
+  <data name="UpdateSkipButton" xml:space="preserve"><value>Bỏ qua bản này</value></data>
   <data name="UpdateDismissTooltip" xml:space="preserve"><value>Ẩn đến lần mở app sau</value></data>
   <data name="UninstallButton" xml:space="preserve"><value>Gỡ khỏi máy</value></data>
   <data name="ZoneCheck" xml:space="preserve"><value>Kiểm tra</value></data>
@@ -69,13 +74,14 @@
   <data name="UninstallHint_Mac" xml:space="preserve"><value>Gỡ bằng lệnh sudo lunadns uninstall trong Terminal. Xem hướng dẫn mục 9.</value></data>
   <data name="UninstallConfirmTitle" xml:space="preserve"><value>Gỡ LunaDNS</value></data>
   <data name="UninstallConfirmMessage" xml:space="preserve"><value>LunaDNS sẽ tắt mọi tính năng, khôi phục cấu hình mạng rồi mở trình gỡ cài đặt. Tiếp tục?</value></data>
+  <data name="UninstallConfirmMessage_Mac" xml:space="preserve"><value>LunaDNS sẽ tắt mọi tính năng, khôi phục cấu hình mạng và gỡ dịch vụ nền cùng dữ liệu của nó (macOS hỏi mật khẩu quản trị), rồi thoát. Sau đó kéo LunaDNS.app vào Thùng rác. Tiếp tục?</value></data>
+  <data name="UninstallFailedFormat" xml:space="preserve"><value>Gỡ khỏi máy lỗi: {0}</value></data>
   <data name="DiagnosticsRunning" xml:space="preserve"><value>Đang ghi báo cáo…</value></data>
   <data name="ReportSavedFormat" xml:space="preserve"><value>Đã lưu báo cáo: {0}</value></data>
   <data name="ReportFailedFormat" xml:space="preserve"><value>Không ghi được báo cáo: {0}</value></data>
   <data name="DisableAllButton" xml:space="preserve"><value>Tắt hết &amp; khôi phục</value></data>
   <data name="DisableAllDone" xml:space="preserve"><value>Đã tắt hết và trả lại cấu hình mạng như trước.</value></data>
   <data name="AdvancedHeader" xml:space="preserve"><value>Nâng cao</value></data>
-  <data name="AdvancedHint" xml:space="preserve"><value>Thay đổi có hiệu lực ở lần bật tính năng kế tiếp.</value></data>
   <data name="SplitModeLabel" xml:space="preserve"><value>Điểm cắt gói</value></data>
   <data name="SplitModeFirstByte" xml:space="preserve"><value>Sau byte đầu tiên (mặc định)</value></data>
   <data name="SplitModeMidSni" xml:space="preserve"><value>Giữa tên miền (SNI)</value></data>
@@ -104,6 +110,14 @@
   <data name="TrayTooltipBusy" xml:space="preserve"><value>LunaDNS: đang xử lý…</value></data>
   <data name="TrayTooltipAttention" xml:space="preserve"><value>LunaDNS: cần xử lý, mở để xem</value></data>
   <data name="TrayOpen" xml:space="preserve"><value>Mở LunaDNS</value></data>
+  <data name="TrayStatusFormat" xml:space="preserve"><value>DNS: {0} · Proxy SNI: {1}</value></data>
+  <data name="TrayStateOn" xml:space="preserve"><value>bật</value></data>
+  <data name="TrayStateOff" xml:space="preserve"><value>tắt</value></data>
+  <data name="AutostartSwitch" xml:space="preserve"><value>Tự chạy khi đăng nhập</value></data>
+  <data name="AutostartHint" xml:space="preserve"><value>Mở LunaDNS xuống khay khi bạn đăng nhập (sau khoảng 10 giây). Tắt thì không tạo gì thêm trên máy.</value></data>
+  <data name="AutostartStale" xml:space="preserve"><value>Tự chạy đang trỏ tới vị trí cũ của LunaDNS.</value></data>
+  <data name="AutostartRepair" xml:space="preserve"><value>Sửa đường dẫn</value></data>
+  <data name="AutostartMoveToApplications" xml:space="preserve"><value>Chuyển LunaDNS.app vào thư mục Applications rồi bật lại.</value></data>
   <data name="TrayQuit" xml:space="preserve"><value>Thoát &amp; khôi phục</value></data>
   <data name="ConfirmYes" xml:space="preserve"><value>Đồng ý</value></data>
   <data name="ConfirmNo" xml:space="preserve"><value>Huỷ</value></data>
@@ -276,6 +290,10 @@
   <data name="ForgetNetwork" xml:space="preserve"><value>Quên mạng này</value></data>
   <data name="RememberPerNetworkSwitch" xml:space="preserve"><value>Nhớ cấu hình theo mạng</value></data>
   <data name="RememberPerNetworkHint" xml:space="preserve"><value>Lưu cấu hình đã chạy được cho từng mạng (nhận theo router) và tự dùng lại khi quay lại mạng đó.</value></data>
+  <data name="SavedNetworksTitle" xml:space="preserve"><value>Mạng đã lưu</value></data>
+  <data name="SavedNetworkDetailFormat" xml:space="preserve"><value>Dùng lần cuối {0} · DoH {1} · {2}</value></data>
+  <data name="SavedNetworkStale" xml:space="preserve"><value>cần kiểm lại</value></data>
+  <data name="ForgetSavedNetwork" xml:space="preserve"><value>Quên</value></data>
   <data name="ClearNetworkProfiles" xml:space="preserve"><value>Xoá mọi cấu hình theo mạng</value></data>
   <data name="ClearNetworkProfilesTitle" xml:space="preserve"><value>Xoá cấu hình theo mạng?</value></data>
   <data name="ClearNetworkProfilesText" xml:space="preserve"><value>LunaDNS sẽ quên cấu hình đã lưu của mọi mạng. Cài đặt đang dùng giữ nguyên.</value></data>

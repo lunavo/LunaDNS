@@ -23,6 +23,8 @@ public static class DomainDenyList
         new("cloudflare-dns.com", OwnDoh),
         new("one.one.one.one", OwnDoh),
         new("dns.google", OwnDoh),
+        new("dns.quad9.net", OwnDoh),
+        new("unfiltered.adguard-dns.com", OwnDoh),
         new("msftconnecttest.com", Connectivity),
         new("msftncsi.com", Connectivity),
         new("captive.apple.com", Connectivity),

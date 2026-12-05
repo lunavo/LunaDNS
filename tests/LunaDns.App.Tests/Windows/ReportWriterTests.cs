@@ -36,6 +36,43 @@ public sealed class ReportWriterTests : IDisposable
     }
 
     [Fact]
+    public void Report_lists_foreign_hosts_lines_for_routed_domains()
+    {
+        File.WriteAllText(Path.Combine(_app.Paths.DataDirectory, "hosts"), "127.0.0.1 localhost\r\n23.1.2.3 steamcommunity.com\r\n");
+
+        var text = File.ReadAllText(ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time));
+
+        Assert.Contains("== Dòng hosts lạ cho tên miền đang định tuyến ==", text, StringComparison.Ordinal);
+        Assert.Contains("23.1.2.3 steamcommunity.com", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Report_checks_hosts_only_for_enabled_groups_and_custom_domains()
+    {
+        File.WriteAllText(Path.Combine(_app.Paths.DataDirectory, "hosts"),
+            "127.0.0.1 localhost\r\n23.1.2.3 steamcommunity.com\r\n5.6.7.8 reddit.com\r\n9.9.9.1 my.example.org\r\n");
+        var domains = new LunaDns.Core.Domains.DomainSelection
+        {
+            EnabledGroups = [LunaDns.Core.Domains.DomainGroup.Steam, LunaDns.Core.Domains.DomainGroup.Custom],
+            Custom = [new LunaDns.Core.Domains.CustomDomain("my.example.org")],
+        };
+
+        var text = File.ReadAllText(ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time, domains));
+
+        Assert.Contains("23.1.2.3 steamcommunity.com", text, StringComparison.Ordinal);
+        Assert.Contains("9.9.9.1 my.example.org", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("reddit.com", text, StringComparison.Ordinal); // nhóm Reddit đang tắt
+    }
+
+    [Fact]
+    public void Report_says_no_foreign_hosts_lines_when_clean()
+    {
+        var text = File.ReadAllText(ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time));
+
+        Assert.Contains("hosts lạ cho tên miền đang định tuyến ==" + Environment.NewLine + "(không có)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Log_tail_is_redacted()
     {
         File.WriteAllText(Path.Combine(_app.Paths.LogDirectory, RollingFileLoggerProvider.FileName),

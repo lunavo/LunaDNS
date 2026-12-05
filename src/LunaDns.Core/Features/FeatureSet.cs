@@ -63,7 +63,8 @@ public sealed partial class FeatureSet : IAsyncDisposable
     {
         var proxy = _running.TryGetValue(Feature.SniProxy, out var running) ? running.Service as IRunningProxy : null;
         var doh = _running.TryGetValue(Feature.DnsRouting, out var dns) ? dns.Service.Doh : null;
-        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh);
+        var skipped = dns is { SkippedDnsNamespaces.Count: > 0 } ? dns.SkippedDnsNamespaces : null;
+        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh, skipped);
     }
 
     public async Task<FeatureResult> EnableAsync(Feature feature, bool allowProxyOverride = false, CancellationToken cancellationToken = default)
@@ -116,16 +117,53 @@ public sealed partial class FeatureSet : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var active = Enum.GetValues<Feature>().Where(_running.ContainsKey).ToList();
-            var failure = await RestartAsync(active).ConfigureAwait(false);
-            if (failure is null) return new ReapplyResult(true, false);
-            LogReapplyTuningFailed(_logger, failure.Feature, failure.Error);
-            if (restore is null) return new ReapplyResult(false, false, failure.Error);
+            return await ReapplyTuningCoreAsync(restore).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
-            restore();
-            var restoreFailure = await RestartAsync(active).ConfigureAwait(false);
-            if (restoreFailure is not null) LogReapplyRestoreFailed(_logger, restoreFailure.Feature, restoreFailure.Error);
-            return new ReapplyResult(false, restoreFailure is null, failure.Error);
+    private async Task<ReapplyResult> ReapplyTuningCoreAsync(Action? restore)
+    {
+        var active = Enum.GetValues<Feature>().Where(_running.ContainsKey).ToList();
+        var failure = await RestartAsync(active).ConfigureAwait(false);
+        if (failure is null) return new ReapplyResult(true, false);
+        LogReapplyTuningFailed(_logger, failure.Feature, failure.Error);
+        if (restore is null) return new ReapplyResult(false, false, failure.Error);
+
+        restore();
+        var restoreFailure = await RestartAsync(active).ConfigureAwait(false);
+        if (restoreFailure is not null) LogReapplyRestoreFailed(_logger, restoreFailure.Feature, restoreFailure.Error);
+        return new ReapplyResult(false, restoreFailure is null, failure.Error);
+    }
+
+    /// <summary>
+    /// D1: áp tuning và máy DoH mới cho mọi tính năng đang bật mà KHÔNG khởi động lại (kết nối đang mở giữ nguyên, cổng giữ nguyên).
+    /// Dịch vụ nào không hỗ trợ áp nóng thì cả lượt rơi về <see cref="ReapplyTuningAsync"/> (cùng cổng, cùng <paramref name="restore"/>).
+    /// </summary>
+    public async Task<ReapplyResult> ApplyTuningLiveAsync(Action? restore = null, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var tuning = _tuning();
+            var unsupported = false;
+            foreach (var running in _running.Values)
+            {
+                try
+                {
+                    if (running.Service.TryApplyTuning(tuning)) continue;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogLiveTuningFailed(_logger, ex);
+                }
+                unsupported = true;
+            }
+            if (!unsupported) return new ReapplyResult(true, false);
+            return await ReapplyTuningCoreAsync(restore).ConfigureAwait(false);
         }
         finally
         {
@@ -134,6 +172,26 @@ public sealed partial class FeatureSet : IAsyncDisposable
     }
 
     /// <summary>Tắt một tính năng. Hoàn tác lỗi thì dịch vụ vẫn chạy (mạng không hỏng) và mục Journal được giữ (KH5 quyết định 6).</summary>
+    /// <summary>
+    /// Chạy <paramref name="action"/> dưới khoá của FeatureSet, chỉ khi <paramref name="feature"/> đang bật, để không đua với
+    /// Enable/Disable (macOS E3: thêm dịch vụ mạng mới vào PAC). false nếu tính năng không chạy.
+    /// </summary>
+    public async Task<bool> RunIfEnabledAsync(Feature feature, Action<SystemChanges, IRunningService> action, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_running.TryGetValue(feature, out var running)) return false;
+            action(_changes, running.Service);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<FeatureResult> DisableAsync(Feature feature)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -201,15 +259,16 @@ public sealed partial class FeatureSet : IAsyncDisposable
         {
             service = StartService(feature, port: null);
         }
-        catch (Exception ex) when (ex is DnsStubException or SplitProxyException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogStartFailed(_logger, feature, ex);
             return new(feature, FeatureOutcome.Failed, StartError(feature, ex));
         }
 
+        IReadOnlyList<string> skippedDns;
         try
         {
-            ApplySystem(feature, service, allowProxyOverride);
+            skippedDns = ApplySystem(feature, service, allowProxyOverride);
         }
         catch (Exception ex)
         {
@@ -223,7 +282,8 @@ public sealed partial class FeatureSet : IAsyncDisposable
             return new(feature, FeatureOutcome.Failed, SystemError(ex), leftBehind, (ex as ConfiguratorException)?.Message);
         }
 
-        var started = new Running(service, new RestartPolicy(_time));
+        var started = new Running(service, new RestartPolicy(_time)) { SkippedDnsNamespaces = skippedDns };
+        if (skippedDns.Count > 0) LogDnsSkipped(_logger, skippedDns.Count);
         _running[feature] = started;
         Watch(feature, started);
         LogEnabled(_logger, feature);
@@ -284,20 +344,20 @@ public sealed partial class FeatureSet : IAsyncDisposable
         };
     }
 
-    private void ApplySystem(Feature feature, IRunningService service, bool allowProxyOverride)
+    /// <summary>Trả về các namespace DNS bị bỏ qua vì đã có luật của phần mềm khác (chỉ Định tuyến DNS), D3.</summary>
+    private IReadOnlyList<string> ApplySystem(Feature feature, IRunningService service, bool allowProxyOverride)
     {
         var key = FeatureKeys.For(feature);
         switch (feature)
         {
             case Feature.DnsRouting:
-                _changes.AddDnsRoute(key, _routed, IPAddress.Loopback);
-                break;
+                return _changes.AddDnsRoute(key, _routed, IPAddress.Loopback).SkippedNamespaces ?? [];
             case Feature.SniProxy:
                 _changes.SetAutoProxy(key, ((IRunningProxy)service).PacUrl, allowProxyOverride);
-                break;
+                return [];
             case Feature.PubgMode:
                 _changes.AddHostsEntries(key, FeatureDomains.PubgHosts);
-                break;
+                return [];
             default:
                 throw new ArgumentOutOfRangeException(nameof(feature), feature, null);
         }
@@ -323,19 +383,27 @@ public sealed partial class FeatureSet : IAsyncDisposable
             if (running.Stopping || !_running.TryGetValue(feature, out var current) || !ReferenceEquals(current, running)) return;
 
             // Giải phóng cổng và DohClient của dịch vụ đã chết trước khi mở lại trên cùng cổng.
-            await running.Service.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await running.Service.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Dịch vụ đã chết có thể ném lúc dọn; không để việc đó giết watchdog trước khi mở lại.
+                LogServiceFaulted(_logger, feature, ex);
+            }
             var port = (running.Service as IRunningProxy)?.Port;
             while (running.Policy.TryRecordRestart())
             {
                 try
                 {
-                    var restarted = new Running(StartService(feature, port), running.Policy);
+                    var restarted = new Running(StartService(feature, port), running.Policy) { SkippedDnsNamespaces = running.SkippedDnsNamespaces };
                     _running[feature] = restarted;
                     Watch(feature, restarted);
                     LogRestarted(_logger, feature);
                     return;
                 }
-                catch (Exception ex) when (ex is DnsStubException or SplitProxyException)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     LogRestartFailed(_logger, feature, ex);
                 }
@@ -382,10 +450,16 @@ public sealed partial class FeatureSet : IAsyncDisposable
 
         /// <summary>Đặt khi tắt có chủ đích, để watchdog không mở lại.</summary>
         public bool Stopping { get; set; }
+
+        /// <summary>D3: namespace DNS bỏ qua lúc bật (luật của phần mềm khác).</summary>
+        public IReadOnlyList<string> SkippedDnsNamespaces { get; init; } = [];
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Đã bật {Feature}")]
     private static partial void LogEnabled(ILogger logger, Feature feature);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Định tuyến DNS bỏ qua {Count} tên miền vì đã có luật DNS của phần mềm khác")]
+    private static partial void LogDnsSkipped(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Đã tắt {Feature}")]
     private static partial void LogDisabled(ILogger logger, Feature feature);
@@ -422,4 +496,7 @@ public sealed partial class FeatureSet : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Không chạy lại được {Feature} với cấu hình cắt gói mới ({Error})")]
     private static partial void LogReapplyTuningFailed(ILogger logger, Feature feature, FeatureError error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Áp tuning nóng lỗi ở một dịch vụ, rơi về khởi động lại")]
+    private static partial void LogLiveTuningFailed(ILogger logger, Exception exception);
 }

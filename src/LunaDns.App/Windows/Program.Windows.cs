@@ -49,7 +49,8 @@ internal static partial class Program
         using (var loggerFactory = AppServices.CreateLoggerFactory(paths))
         {
             code = UninstallCommand.Run(paths, () => WindowsNetworkConfigurator.CreateDefault(loggerFactory),
-                new SchtasksCleanupTaskStore(paths.DataDirectory), loggerFactory.CreateLogger(nameof(UninstallCommand)));
+                new SchtasksCleanupTaskStore(paths.DataDirectory), new SchtasksAutostartTaskStore(paths.DataDirectory),
+                loggerFactory.CreateLogger(nameof(UninstallCommand)));
         }
         // Log nằm trong thư mục dữ liệu: đóng logger rồi mới xoá.
         if (code == 0 && !UninstallCommand.TryDeleteData(paths)) code = 1;

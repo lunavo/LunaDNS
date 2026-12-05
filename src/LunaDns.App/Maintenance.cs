@@ -1,10 +1,11 @@
+using LunaDns.App.Features;
 using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 
 namespace LunaDns.App;
 
 /// <summary>Logic của nút "Kiểm tra cập nhật" và tự kiểm khi mở app (spec 4.10, 2026-11-15) và "Gỡ khỏi máy" (KH7 K4), tách khỏi VM để test.</summary>
-internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell)
+internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAutostart? autostart = null)
 {
     public async Task<UpdateCheckResult> CheckForUpdateAsync(Func<CancellationToken, Task<UpdateCheckResult>> check, Version current, CancellationToken cancellationToken)
     {
@@ -45,11 +46,46 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell)
     public static string VersionText(Version current) =>
         Strings.Format(nameof(Strings.VersionFormat), UpdateChecker.Normalize(current).ToString());
 
-    /// <summary>true khi đã mở trình gỡ: bên gọi phải thoát app (hoàn tác) để AppMutex của Setup cho gỡ tiếp.</summary>
+    /// <summary>
+    /// true khi đã mở trình gỡ: bên gọi phải thoát app (hoàn tác) để AppMutex của Setup cho gỡ tiếp. Không xoá task tự chạy ở
+    /// đây: người dùng còn có thể huỷ trình gỡ; trình gỡ gọi --uninstall, lệnh đó xoá task.
+    /// </summary>
     public async Task<bool> UninstallAsync(string uninstallerPath)
     {
         if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
         shell.StartProcess(uninstallerPath);
         return true;
+    }
+
+    /// <summary>
+    /// macOS: gỡ dịch vụ nền và dữ liệu qua <paramref name="uninstall"/> (osascript, hỏi mật khẩu). true khi đã gỡ: bên gọi thoát app.
+    /// Người dùng huỷ hộp mật khẩu thì im lặng; lỗi khác thì báo và giữ app mở.
+    /// </summary>
+    public async Task<bool> UninstallServiceAsync(Func<Task<ServiceInstallResult>> uninstall)
+    {
+        ArgumentNullException.ThrowIfNull(uninstall);
+        if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
+        var result = await uninstall().ConfigureAwait(true);
+        if (result.Success)
+        {
+            DisableAutostart();
+            return true;
+        }
+        if (!result.Cancelled)
+            await prompts.InformAsync(Strings.UninstallConfirmTitle, Strings.Format(nameof(Strings.UninstallFailedFormat), result.Output)).ConfigureAwait(true);
+        return false;
+    }
+
+    /// <summary>macOS: xoá LaunchAgent của app sau khi gỡ dịch vụ nền thành công; lỗi không chặn việc gỡ.</summary>
+    private void DisableAutostart()
+    {
+        try
+        {
+            autostart?.Disable();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            // Bỏ qua: LaunchAgent trỏ tới app đã gỡ thì launchd chỉ báo lỗi, không chạy gì.
+        }
     }
 }

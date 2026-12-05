@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 using LunaDns.Core.Domains;
@@ -12,7 +13,9 @@ public sealed class MaintenanceTests
     private readonly FakePrompts _prompts = new();
     private readonly FakeShell _shell = new();
 
-    private Maintenance Create() => new(_prompts, _shell);
+    private readonly FakeAutostart _autostart = new();
+
+    private Maintenance Create() => new(_prompts, _shell, _autostart);
 
     private static Func<CancellationToken, Task<UpdateCheckResult>> Returns(UpdateCheckResult result) => _ => Task.FromResult(result);
 
@@ -132,6 +135,65 @@ public sealed class MaintenanceTests
         Assert.Empty(_shell.Processes);
     }
 
+    [Fact]
+    public async Task Service_uninstall_success_asks_the_caller_to_quit()
+    {
+        _prompts.Answer = true;
+
+        Assert.True(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(true, false, ""))));
+        Assert.Empty(_prompts.InformMessages);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_success_removes_the_login_item()
+    {
+        _prompts.Answer = true;
+
+        Assert.True(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(true, false, ""))));
+        Assert.Contains("Disable", _autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_failure_keeps_the_login_item()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, false, "boom"))));
+        Assert.DoesNotContain("Disable", _autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_declined_never_runs()
+    {
+        _prompts.Answer = false;
+        var ran = false;
+
+        Assert.False(await Create().UninstallServiceAsync(() =>
+        {
+            ran = true;
+            return Task.FromResult(new ServiceInstallResult(true, false, ""));
+        }));
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_cancelled_password_is_silent_and_keeps_app_open()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, true, "(-128)"))));
+        Assert.Empty(_prompts.InformMessages);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_failure_is_reported_and_keeps_app_open()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, false, "boom"))));
+        Assert.Contains("boom", _prompts.InformMessages.Single());
+    }
+
     private sealed class FakePrompts : IUserPrompts
     {
         public bool Answer { get; set; }
@@ -173,5 +235,27 @@ public sealed class MaintenanceTests
         public void OpenFolder(string path) => Processes.Add("folder:" + path);
 
         public void Reveal(string file) => Processes.Add("reveal:" + file);
+    }
+
+    /// <summary>Windows: người dùng còn có thể huỷ trình gỡ; task tự chạy do --uninstall của trình gỡ xoá, không xoá trước.</summary>
+    [Fact]
+    public async Task Uninstall_confirmed_leaves_autostart_to_the_uninstaller()
+    {
+        _prompts.Answer = true;
+
+        Assert.True(await Create().UninstallAsync(Uninstaller));
+
+        Assert.Empty(_autostart.Calls);
+        Assert.Equal([Uninstaller], _shell.Processes);
+    }
+
+    [Fact]
+    public async Task Uninstall_declined_keeps_autostart()
+    {
+        _prompts.Answer = false;
+
+        await Create().UninstallAsync(Uninstaller);
+
+        Assert.Empty(_autostart.Calls);
     }
 }

@@ -30,6 +30,15 @@ internal sealed class FakeNetworkSetup : IProcessRunner
         ["Surfshark. WireGuard"] = (null, false),
     };
 
+    private readonly List<(string Name, string Device)> _extra = [];
+
+    /// <summary>Cắm thêm một card (như USB LAN) sau khi dịch vụ đã chạy.</summary>
+    public void AddService(string name, string device)
+    {
+        _extra.Add((name, device));
+        Auto[name] = (null, false);
+    }
+
     public HashSet<string> ManualProxy { get; } = new(StringComparer.Ordinal);
 
     public List<string> Changes { get; } = [];
@@ -42,6 +51,9 @@ internal sealed class FakeNetworkSetup : IProcessRunner
     /// <summary>-listnetworkserviceorder lỗi (giả lập networksetup hỏng).</summary>
     public bool FailList { get; set; }
 
+    /// <summary>-getautoproxyurl của các service này lỗi (service vừa bị đổi tên hay gỡ giữa chừng).</summary>
+    public HashSet<string> FailGet { get; } = new(StringComparer.Ordinal);
+
     public ProcessResult Run(string fileName, IReadOnlyList<string> arguments)
     {
         Calls.Add(fileName + " " + string.Join(' ', arguments));
@@ -52,7 +64,10 @@ internal sealed class FakeNetworkSetup : IProcessRunner
             case "-listnetworkserviceorder" when FailList:
                 return new ProcessResult(1, "** Error: giả lập");
             case "-listnetworkserviceorder":
-                return new ProcessResult(0, ServiceOrder);
+                return new ProcessResult(0, ServiceOrder + string.Concat(_extra.Select((e, i) =>
+                    $"({4 + i}) {e.Name}\n(Hardware Port: Test, Device: {e.Device})\n\n")));
+            case "-getautoproxyurl" when FailGet.Contains(arguments[1]):
+                return new ProcessResult(4, "** Error: giả lập");
             case "-getautoproxyurl":
                 var (url, enabled) = Auto[arguments[1]];
                 return new ProcessResult(0, $"URL: {url ?? "(null)"}\nEnabled: {(enabled ? "Yes" : "No")}\n");

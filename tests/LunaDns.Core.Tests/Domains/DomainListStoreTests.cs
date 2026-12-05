@@ -60,4 +60,45 @@ public sealed class DomainListStoreTests : IDisposable
         store.Save(new DomainListStoreData(null, 3, Now));
         Assert.Equal(new DomainListStoreData(null, 3, Now), store.Load());
     }
+
+    [Fact]
+    public void Locked_file_throws_instead_of_loading_empty()
+    {
+        new DomainListStore(FilePath, Keys).Save(new DomainListStoreData(Update(7), 9, Now));
+        var before = File.ReadAllBytes(FilePath);
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => new DomainListStore(FilePath, Keys).Load());
+
+        Assert.Equal(before, File.ReadAllBytes(FilePath));
+    }
+
+    [Fact]
+    public async Task Briefly_locked_file_is_read_after_retrying()
+    {
+        new DomainListStore(FilePath, Keys).Save(new DomainListStoreData(Update(7), 9, Now));
+        var release = LockBriefly(FilePath, TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(9, new DomainListStore(FilePath, Keys).Load().HighestSerial);
+        await release;
+    }
+
+    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
+    private static Task LockBriefly(string path, TimeSpan after)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        return Task.Run(async () =>
+        {
+            await Task.Delay(after);
+            await locked.DisposeAsync();
+        });
+    }
+
+    [Fact]
+    public void Corrupt_file_whose_quarantine_fails_loads_empty()
+    {
+        File.WriteAllText(FilePath, "{ not json");
+        using var held = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(DomainListStoreData.Empty, new DomainListStore(FilePath, Keys).Load());
+    }
 }

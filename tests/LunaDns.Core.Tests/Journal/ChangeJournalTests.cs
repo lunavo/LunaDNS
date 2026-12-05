@@ -76,18 +76,6 @@ public class ChangeJournalTests
     }
 
     [Fact]
-    public void Unknown_op_is_a_failure_not_a_crash()
-    {
-        var j = NewJournal();
-        j.Record("x", "unknown-op", new { value = "1" });
-
-        var r = j.RollbackAll();
-
-        Assert.IsType<KeyNotFoundException>(Assert.Single(r.Failed).Error);
-        Assert.Single(j.Entries);
-    }
-
-    [Fact]
     public void Rollback_feature_only_touches_that_feature()
     {
         var j = NewJournal();
@@ -123,5 +111,54 @@ public class ChangeJournalTests
 
         Assert.Equal(1, r.Reverted);
         Assert.Equal(One, _dns.Reverted);
+    }
+
+    [Fact]
+    public void Rollback_whose_save_fails_after_revert_has_no_failed_entries_but_flags_the_save()
+    {
+        var j = NewJournal();
+        j.Record("dns", "dns-route", new { value = "1" });
+        j.Record("dns", "dns-route", new { value = "2" });
+        _store.FailSaves = int.MaxValue;
+
+        var r = j.RollbackAll();
+
+        Assert.Equal(2, r.Reverted);
+        Assert.Empty(r.Failed);
+        Assert.True(r.Success);
+        Assert.True(r.SaveFailed);
+        Assert.Empty(j.Entries);
+    }
+
+    [Fact]
+    public void Rollback_retries_the_save_at_the_end_and_clears_the_flag_when_it_works()
+    {
+        var j = NewJournal();
+        j.Record("dns", "dns-route", new { value = "1" });
+        j.Record("dns", "dns-route", new { value = "2" });
+        _store.FailSaves = 1;
+
+        var r = j.RollbackAll();
+
+        Assert.Equal(2, r.Reverted);
+        Assert.False(r.SaveFailed);
+        Assert.Empty(_store.Saved);
+    }
+
+    [Fact]
+    public void Entry_with_unknown_op_is_skipped_kept_and_does_not_fail_the_rollback()
+    {
+        var j = NewJournal();
+        j.Record("dns", "dns-route", new { value = "1" });
+        var future = j.Record("dns", "from-a-newer-version", new { value = "x" });
+
+        var r = j.RollbackAll();
+
+        Assert.True(r.Success);
+        Assert.Empty(r.Failed);
+        Assert.Equal(1, r.Reverted);
+        Assert.Equal(1, r.Skipped);
+        Assert.Equal(future.Id, Assert.Single(j.Entries).Id);
+        Assert.Equal(future.Id, Assert.Single(_store.Saved).Id);
     }
 }

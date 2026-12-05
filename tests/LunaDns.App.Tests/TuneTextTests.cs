@@ -9,6 +9,15 @@ public sealed class TuneTextTests
     private static readonly TuneCandidate MidSniRecords = new(new HelloSplit(SplitMode.MidSni, true), 10);
 
     [Fact]
+    public void Skipped_hosts_are_appended_to_the_status() =>
+        Assert.Equal("Đã chọn. Bỏ qua 2 tên miền không vào được: a.com, b.com.",
+            TuneText.WithSkipped("Đã chọn.", ["a.com", "b.com"]));
+
+    [Fact]
+    public void No_skipped_hosts_leaves_the_status_alone() =>
+        Assert.Equal("Đã chọn.", TuneText.WithSkipped("Đã chọn.", []));
+
+    [Fact]
     public void Candidate_names_cut_records_and_delay() =>
         Assert.Equal("giữa SNI · tách record · 10 ms", TuneText.Candidate(MidSniRecords));
 

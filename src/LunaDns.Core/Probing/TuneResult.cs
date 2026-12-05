@@ -23,10 +23,12 @@ public sealed record TuneProgress(TuneStage Stage, int Index, int Total, TuneCan
 /// <param name="Candidate">Tổ hợp để áp: tìm được (Found) hoặc đang dùng (SplitNotNeeded); null khi DohFailed/NothingWorked.</param>
 /// <param name="Probe">Kết quả bước phân loại, cho khối kết quả Kiểm tra; rỗng khi DohFailed.</param>
 /// <param name="FailingHosts">NothingWorked: host còn lỗi ở tổ hợp qua được nhiều host nhất.</param>
+/// <param name="SkippedHosts">Host ngoài nhóm Steam không vào được (không có IP DoH, hoặc không qua ở cả lần dò cơ sở lẫn tổ hợp áp dụng) nên bị loại khỏi tiêu chí.</param>
 public sealed record TuneResult(
     TuneOutcome Outcome,
     DohProvider? Doh,
     TuneCandidate? Candidate,
     ProbeRemedies Remedies,
     IReadOnlyList<ProbeResult> Probe,
-    IReadOnlyList<string> FailingHosts);
+    IReadOnlyList<string> FailingHosts,
+    IReadOnlyList<string> SkippedHosts);

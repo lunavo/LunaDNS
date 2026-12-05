@@ -8,12 +8,14 @@ namespace LunaDns.Core.Dns;
 public sealed partial class DnsQueryHandler
 {
     private readonly IReadOnlyList<string> _domains;
-    private readonly IDnsUpstream _upstream;
+    private volatile IDnsUpstream _upstream;
     private readonly DnsCache _cache;
+    private readonly InFlightQueries _inFlight;
     private readonly ILogger _logger;
 
     /// <param name="domains">Domain được trả lời (domain và subdomain). Domain khác nhận REFUSED.</param>
-    public DnsQueryHandler(IReadOnlyList<string> domains, IDnsUpstream upstream, DnsCache cache, ILogger<DnsQueryHandler>? logger = null)
+    public DnsQueryHandler(IReadOnlyList<string> domains, IDnsUpstream upstream, DnsCache cache, ILogger<DnsQueryHandler>? logger = null,
+        InFlightQueries? inFlight = null)
     {
         ArgumentNullException.ThrowIfNull(domains);
         ArgumentNullException.ThrowIfNull(upstream);
@@ -21,7 +23,21 @@ public sealed partial class DnsQueryHandler
         _domains = domains;
         _upstream = upstream;
         _cache = cache;
+        _inFlight = inFlight ?? new InFlightQueries();
         _logger = (ILogger?)logger ?? NullLogger.Instance;
+    }
+
+    /// <summary>
+    /// D1: đổi máy DoH khi stub đang chạy. Xoá cache và truy vấn đang bay để câu kế tiếp đi tới upstream mới;
+    /// trả upstream cũ để người gọi dispose khi truy vấn đang bay xong.
+    /// </summary>
+    public IDnsUpstream SwapUpstream(IDnsUpstream next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        var previous = Interlocked.Exchange(ref _upstream, next);
+        _cache.Clear();
+        _inFlight.Clear();
+        return previous;
     }
 
     /// <summary>Response để gửi lại client, hoặc null khi phải im lặng (gói ngắn hơn header, hoặc là response lạc vào).</summary>
@@ -43,9 +59,11 @@ public sealed partial class DnsQueryHandler
             byte[] fresh;
             try
             {
-                fresh = await _upstream.QueryAsync(packet, cancellationToken).ConfigureAwait(false);
+                fresh = await _inFlight.RunAsync(query.Question,
+                        () => TrackedUpstream.QueryCurrentAsync(() => _upstream, packet, CancellationToken.None), cancellationToken)
+                    .ConfigureAwait(false);
             }
-            catch (DohException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogUpstreamFailed(_logger, query.Question.Name, ex);
                 return DnsWire.BuildHeaderOnlyResponse(packet.Span, DnsRcode.ServFail);

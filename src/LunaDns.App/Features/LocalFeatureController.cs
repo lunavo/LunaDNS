@@ -138,10 +138,10 @@ internal sealed partial class LocalFeatureController : IFeatureController
         return Task.FromResult<TuningState?>(new TuningState(settings.EffectiveDoh(), settings.CurrentCandidate()));
     }
 
-    /// <summary>FeatureSet đọc tuning và DoH qua settings() lúc khởi động lại; AppServices đã lưu bản mới.</summary>
+    /// <summary>D1: áp nóng (không khởi động lại); FeatureSet đọc tuning và DoH qua settings(), AppServices đã lưu bản mới.</summary>
     public async Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate, Action? restore = null)
     {
-        var result = await Features.ReapplyTuningAsync(restore).ConfigureAwait(false);
+        var result = await Features.ApplyTuningLiveAsync(restore).ConfigureAwait(false);
         if (result.Success) return new(true, null);
         var message = ErrorMessages.For(result.Error);
         return new(false, restore is null || result.PreviousRestored ? message : $"{message} {Strings.ChangesLeftBehind}", result.Error);

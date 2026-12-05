@@ -26,6 +26,25 @@ public sealed class DaemonSetupTests
     }
 
     [Fact]
+    public async Task Uninstall_runs_the_same_elevated_path_with_the_uninstall_verb()
+    {
+        IReadOnlyList<string>? args = null;
+        var setup = new DaemonSetup((_, a, _) =>
+        {
+            args = a;
+            return Task.FromResult((0, "Đã gỡ"));
+        });
+        const string cli = "/Applications/Luna \"DNS\".app/Contents/MacOS/daemon/lunadns";
+
+        var result = await setup.UninstallAsync(cli);
+
+        Assert.True(result.Success);
+        Assert.Equal(cli, args![^1]);
+        Assert.Contains(args, a => a.Contains("\" uninstall\" with administrator privileges", StringComparison.Ordinal));
+        Assert.DoesNotContain(args, a => a.Contains(" install\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task User_cancel_is_reported_as_cancelled()
     {
         var setup = new DaemonSetup((_, _, _) => Task.FromResult((1, "execution error: User canceled. (-128)")));

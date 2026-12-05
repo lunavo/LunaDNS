@@ -16,6 +16,19 @@ internal class FakeRunningService : IRunningService
     /// <summary>Chạy trong DisposeAsync, để test ghi thứ tự "hoàn tác trước, dừng sau".</summary>
     public Action? OnDispose { get; set; }
 
+    /// <summary>Tuning đã nhận qua áp nóng; null nếu chưa lần nào.</summary>
+    public List<FeatureTuning> LiveTunings { get; } = [];
+
+    /// <summary>true = dịch vụ giả hỗ trợ áp nóng.</summary>
+    public bool SupportsLive { get; set; } = true;
+
+    public bool TryApplyTuning(FeatureTuning tuning)
+    {
+        if (!SupportsLive) return false;
+        LiveTunings.Add(tuning);
+        return true;
+    }
+
     /// <summary>Giả lập socket chết giữa chừng: Completion faulted.</summary>
     public void Crash() => _completion.TrySetException(new IOException("giả lập socket chết"));
 

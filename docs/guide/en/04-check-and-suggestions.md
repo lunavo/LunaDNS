@@ -22,6 +22,8 @@ Results are shown by group (`Steam: …`) with the time of the check. On failure
 
 > **Important:** Kiểm tra measures the original network, so **after a measure is turned on, it may still say "Bị lọc SNI"**. This is normal: try opening Steam for real.
 
+A network that is not connected yet (Wi-Fi still asking you to sign in, or no connection) is not treated as "blocking Steam": the app shows *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* and re-checks later; see [Network not connected yet](03-switches.md#network-not-connected-yet-captive-portal). When a host gets any result other than Bình thường (Normal), the app runs that connectivity check too.
+
 ## Apply suggestions (Áp dụng đề xuất)
 
 The **Áp dụng đề xuất** (Apply suggestions) button only appears while a measure **for Steam** is still off. Click it and the app turns on the missing switches (Định tuyến DNS and/or Proxy SNI). When there is nothing left to do, it says *"Các biện pháp đề xuất cho Steam đều đang bật."* ("The suggested measures for Steam are all on.")
@@ -30,6 +32,8 @@ The **Áp dụng đề xuất** (Apply suggestions) button only appears while a 
 - If nothing looks blocked: *"Không thấy bị chặn. Không cần bật gì."* ("Nothing looks blocked. There is nothing to turn on.")
 
 ## Find a configuration that works (Tìm cấu hình hợp mạng)
+
+Hosts **outside Steam** that your network cannot reach in both of the first two probes are skipped when choosing a configuration; if Steam gets through, it counts as found, and the app says *"Bỏ qua N tên miền không vào được: …"* ("Skipped N unreachable domains: …").
 
 The **Find a configuration that works** button looks for a setup that works on your network:
 

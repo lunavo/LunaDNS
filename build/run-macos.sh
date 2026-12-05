@@ -12,7 +12,8 @@ case "$(uname -m)" in
   *) echo "Kiến trúc lạ: $(uname -m)" >&2; exit 2 ;;
 esac
 app="$macos_root/artifacts/run/$rid/LunaDNS.app"
-build_app "$rid" "$app" "$(csproj_version)"
+version="$(csproj_version)"
+build_app "$rid" "$app" "$version" -p:Version="$version"
 
 if [[ "${1:-}" == "--build-only" ]]; then
   echo "$app"

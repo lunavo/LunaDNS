@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using LunaDns.Core.Domains;
+using LunaDns.Core.Net;
 using LunaDns.Core.Tls;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -27,8 +28,11 @@ public sealed partial class SniForwarder : IAsyncDisposable
     private readonly Socket _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _slots = new(MaxConnections);
+    private volatile Tuning _tuning;
     private Task _loop = Task.CompletedTask;
     private int _active;
+    /// <summary>Chỉ cho test: gọi trước mỗi lần chờ kết nối; ném ra thì vòng nghe coi như socket lỗi.</summary>
+    internal Action? FaultHook { get; set; }
 
     private SniForwarder(Socket listener, SniForwarderOptions options, IUpstreamConnector connector, ILogger logger)
     {
@@ -36,6 +40,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
         _options = options;
         _connector = connector;
         _logger = logger;
+        _tuning = new Tuning(options.Split, options.SplitDelay);
         LocalEndPoint = (IPEndPoint)listener.LocalEndPoint!;
     }
 
@@ -45,6 +50,17 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     /// <summary>Xong khi vòng nghe dừng; faulted nếu socket lỗi bất ngờ. Watchdog của FeatureSet chờ task này.</summary>
     public Task Completion => _loop;
+
+    /// <summary>D1: như <see cref="SplitProxy.UpdateTuning"/>: chỉ kết nối mới dùng giá trị mới.</summary>
+    public void UpdateTuning(HelloSplit split, TimeSpan delay)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        if (delay < TimeSpan.Zero || delay > SplitWriter.MaxDelay)
+            throw new ArgumentException("Độ trễ cắt gói phải nằm trong khoảng 0–20 ms.", nameof(delay));
+        _tuning = new Tuning(split, delay);
+    }
+
+    private sealed record Tuning(HelloSplit Split, TimeSpan Delay);
 
     public static SniForwarder Start(IPEndPoint endPoint, SniForwarderOptions options, IUpstreamConnector connector, ILogger<SniForwarder>? logger = null)
     {
@@ -109,16 +125,30 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     private async Task AcceptLoopAsync()
     {
+        var failures = 0;
         while (true)
         {
             Socket client;
             try
             {
+                FaultHook?.Invoke();
                 client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+                failures = 0;
             }
             catch (Exception) when (_stop.IsCancellationRequested)
             {
                 return;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                // A2: lỗi socket lạ không được giết vòng nghe; nghỉ ngắn rồi nghe tiếp.
+                LogAcceptFailed(_logger, ex);
+                if (!await LoopBackoff.WaitAsync(++failures, _stop.Token).ConfigureAwait(false)) return;
+                continue;
             }
             if (!_slots.Wait(0))
             {
@@ -170,6 +200,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     private async Task ForwardAsync(NetworkStream client, string host, byte[] buffer, int count, int recordLength)
     {
+        var tuning = _tuning;
         Stream upstream;
         try
         {
@@ -185,7 +216,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
         try
         {
-            await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, count, recordLength, _options.Split, _options.SplitDelay, _stop.Token).ConfigureAwait(false);
+            await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, count, recordLength, tuning.Split, tuning.Delay, _stop.Token).ConfigureAwait(false);
             var ended = await TlsTunnel.RelayAsync(client, upstream, _stop.Token).ConfigureAwait(false);
             if (ended is not null) LogRelayEnded(_logger, ended);
         }
@@ -209,6 +240,9 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Tunnel PUBG đã đóng")]
     private static partial void LogRelayEnded(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Lỗi socket khi nhận kết nối (listener PUBG), nghỉ ngắn rồi nghe tiếp")]
+    private static partial void LogAcceptFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Vòng nghe của listener PUBG đã dừng vì lỗi")]
     private static partial void LogLoopFaulted(ILogger logger, Exception exception);

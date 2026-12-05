@@ -15,7 +15,7 @@ The main window is arranged by what you want to do, top to bottom:
 | **Kiểm tra** (Check) | Check results by group, **Kiểm tra** (Check), **Áp dụng đề xuất** (Apply suggestions), **Tìm cấu hình hợp mạng** (Find a configuration that works), **Chẩn đoán** (Diagnose); right below is the **Nâng cao** (Advanced) section (Windows only) | [Check and suggestions](04-check-and-suggestions.md), [Advanced](05-advanced.md) |
 | **Trạng thái** (Status) | The two switches, the **Tự bật lại** (Turn back on) box and the **TÊN MIỀN** (Domains) section | this page |
 | **Cập nhật** (Update) | The line *"Đang dùng LunaDNS x.y.z"* ("Using LunaDNS x.y.z"), **Kiểm tra cập nhật** (Check for updates), **Tự cập nhật danh sách tên miền** (Auto-update domain list) | [Install](01-install.md#upgrade), [Auto-update the domain list](#auto-update-the-domain-list) |
-| **Gỡ & dọn** (Remove & clean up) | **Tắt hết & khôi phục** (Turn all off & restore), **Gỡ khỏi máy** (Remove from this PC; Setup version) or a line telling you how to uninstall (portable, macOS) | [Turning off](#turning-off), [Uninstall and cleanup](07-uninstall-and-cleanup.md) |
+| **Gỡ & dọn** (Remove & clean up) | **Tắt hết & khôi phục** (Turn all off & restore), **Gỡ khỏi máy** (Remove from this PC; Setup version, and macOS), the **Tự chạy khi đăng nhập** (Start at sign-in) box, **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations), the **Mạng đã lưu** (Saved networks) list; the portable version also has a line telling you how to uninstall | [Turning off](#turning-off), [Saved networks](#saved-networks), [Start at sign-in](#start-at-sign-in), [Uninstall and cleanup](07-uninstall-and-cleanup.md) |
 
 Banners (messages, new version, macOS background service) always appear at the top of the window.
 
@@ -27,6 +27,7 @@ Banners (messages, new version, macOS background service) always appear at the t
 - Adds **one NRPT rule** with display name "LunaDNS" and a Comment starting with `LunaDNS `, covering the domains of the **Steam** group (`steampowered.com`, `steamcommunity.com`, `steamstatic.com`, `steam-chat.com`, `steamusercontent.com`, `steamgames.com`, `steamcontent.com`, `steamserver.net`, `counter-strike.net`, `dota2.com`, `valvesoftware.com`; each name also covers its subdomains), pointing to `127.0.0.1`.
 - Rules from other software (VPN, Tailscale…) are not changed or removed. If other software already routes DNS for these same domains, the app does not turn on and says *"Một phần mềm khác (VPN, Tailscale…) đang định tuyến DNS cho chính các tên miền này."* ("Other software (VPN, Tailscale…) is already routing DNS for these exact domains.")
 - Port 53 busy error: *"Cổng DNS 53 trên 127.0.0.1 đang bị chương trình khác dùng."* ("DNS port 53 on 127.0.0.1 is being used by another program.")
+- **Windows:** if another program's DNS rule already covers some of these domains, the app still turns on the rest and the card shows a yellow warning *"Bỏ qua N tên miền vì đã có luật DNS của phần mềm khác: …"* ("Skipped N domains because other software already has a DNS rule for them: …"). macOS does not have this warning yet.
 
 ## SNI proxy (Proxy SNI)
 
@@ -86,6 +87,17 @@ When a configuration gets Steam through (after **Tìm cấu hình hợp mạng**
 
 The Status zone shows the current network and whether a configuration is saved for it. Nothing is sent anywhere; profiles live in `profiles.json` next to `settings.json`. **Quên mạng này** (Forget this network) in the Status zone and **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations) in Remove & clean up delete them; Quit & restore keeps them, because they are not system changes. Untick **Nhớ cấu hình theo mạng** (Remember per network), under Turn back on automatically, to stop it.
 
+### Network not connected yet (captive portal)
+
+Coffee-shop, hotel and airport Wi-Fi often makes you sign in on a web page before the Internet works. Steam failing then means the network is not connected yet, not that it is blocked. The app tries a few public connectivity-check addresses (Microsoft, Google, Apple): if they redirect to a sign-in page or cannot be reached, the app does **not** mark a saved configuration as broken and does **not** show the *"Mạng mới có vẻ chặn Steam."* banner. It shows *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* ("Network not connected yet (sign in to the Wi-Fi?)") and re-checks after 30 seconds, then less and less often, up to once every 10 minutes (it stops when you change network). One correct answer is enough to count the network as connected, so blocking ads with Pi-hole does not break this. After signing in to the Wi-Fi, click **Kiểm tra** (Check) if you do not want to wait.
+
+### Saved networks
+
+The **Gỡ & dọn** zone has a **Mạng đã lưu** (Saved networks) list: each row shows the network name, when it was last used, and the DoH server and split type of the remembered configuration, with a **Quên** (Forget) button that deletes just that network. **Xoá mọi cấu hình theo mạng** clears the whole list. While **Nhớ cấu hình theo mạng** is on and the current network already has a profile, manual changes in [Advanced](05-advanced.md) update that profile too, so switching networks back and forth does not re-apply an old configuration.
+
+### Start at sign-in
+
+The **Tự chạy khi đăng nhập** box in the **Gỡ & dọn** zone is off by default. When on, LunaDNS opens to the tray each time you sign in (see [System tray](02-running-as-admin.md#system-tray)). The box reads its state from the system and does not store its own: on Windows it is the per-user `\LunaDNS\Autostart-<SID>` task; on macOS it is the file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, created with user rights and no admin password. Turning the box off deletes that task/file; `--uninstall` (the Windows uninstaller) and the **Gỡ khỏi máy** button on macOS delete it too. If the app has moved, the box reports the old path and offers a **Sửa đường dẫn** (Fix path) button. On macOS, LunaDNS.app must be in the Applications folder before the box can be turned on.
 ## PUBG mode: not supported
 
 LunaDNS currently **does not support PUBG**; the interface has no switch or check box for PUBG. If the hosts file still has `# LunaDNS` lines from an old test build, "Tắt hết & khôi phục" (Turn all off & restore) or `--cleanup` will undo them.

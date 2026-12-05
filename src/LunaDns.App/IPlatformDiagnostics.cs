@@ -1,4 +1,5 @@
 using LunaDns.Core.Diagnostics;
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
 
 namespace LunaDns.App;
@@ -22,4 +23,7 @@ internal interface IPlatformDiagnostics
     string ProxyLine();
 
     IReadOnlyList<string> MarkedHostsLines();
+
+    /// <summary>Dòng hosts lạ cho tên miền đang định tuyến (K5); lỗi đọc ⇒ <see cref="HostsOverrides.Unreadable"/>.</summary>
+    HostsOverrides HostsOverrides(IEnumerable<string> domains);
 }

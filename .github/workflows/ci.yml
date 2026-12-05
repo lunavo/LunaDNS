@@ -19,6 +19,7 @@ jobs:
       - run: dotnet run --project tools/DomainListSigner -c Release --no-build -- verify-source data/domain-list.json
       # Test Admin/mạng thật tự skip vì không đặt LUNADNS_ADMIN_TESTS / LUNADNS_NETWORK_TESTS.
       - run: dotnet test tests/LunaDns.Core.Tests -c Release --no-build
+      - run: dotnet test tests/LunaDns.DomainListSigner.Tests -c Release --no-build
       - run: dotnet test tests/LunaDns.Platform.Windows.Tests -c Release --no-build
       - run: dotnet test tests/LunaDns.App.Tests -c Release --no-build -f net8.0-windows
 
@@ -34,4 +35,5 @@ jobs:
       # Test MacAdmin (đụng /etc thật) tự skip vì không đặt LUNADNS_ADMIN_TESTS.
       - run: dotnet test tests/LunaDns.Core.Tests -c Release --no-build
       - run: dotnet test tests/LunaDns.Platform.MacOS.Tests -c Release --no-build
+      - run: dotnet test tests/LunaDns.MacCli.Tests -c Release --no-build
       - run: dotnet test tests/LunaDns.App.Tests -c Release --no-build -f net8.0
