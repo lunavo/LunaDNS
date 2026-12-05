@@ -8,8 +8,8 @@ namespace LunaDns.Core.Features;
 
 /// <summary>
 /// Dựng dịch vụ thật. Mỗi dịch vụ có DohClient riêng, tạo theo <paramref name="dohServers"/> lúc mở và huỷ cùng dịch vụ.
-/// D1: <see cref="IRunningService.TryApplyTuning"/> đổi điểm cắt (SplitProxy/PUBG) và đổi DoH nóng: dựng DohClient mới theo
-/// <paramref name="dohServers"/> hiện hành, đổi upstream của handler/resolver, dispose client cũ sau khi truy vấn đang bay xong (tối đa 5 s).
+/// D1: <see cref="IRunningService.TryApplyTuning"/> đổi điểm cắt (SplitProxy/PUBG) và đổi DoH nóng khi danh sách máy DoH đổi:
+/// dựng DohClient mới theo <paramref name="dohServers"/> hiện hành, đổi upstream của handler/resolver, dispose client cũ sau khi truy vấn đang bay xong (tối đa 5 s).
 /// Proxy và listener PUBG phân giải máy chủ qua DoH, không qua DNS hệ thống (KH3 quyết định 5, KH5 quyết định 4).
 /// Endpoint và <paramref name="dohFactory"/> chỉ đổi trong test.
 /// </summary>
@@ -90,6 +90,7 @@ public sealed class CoreFeatureServices(
     {
         private readonly Func<IReadOnlyList<DohServer>> _servers;
         private readonly Func<IReadOnlyList<DohServer>, DohClient> _factory;
+        private IReadOnlyList<DohServer> _current;
         private DohClient _client;
         private TrackedUpstream _upstream;
 
@@ -97,7 +98,8 @@ public sealed class CoreFeatureServices(
         {
             _servers = servers;
             _factory = factory;
-            _client = factory(servers());
+            _current = servers();
+            _client = factory(_current);
             _upstream = new TrackedUpstream(_client);
         }
 
@@ -105,10 +107,16 @@ public sealed class CoreFeatureServices(
 
         public DohActivity? Activity => _client.Activity;
 
-        /// <summary>Dựng client mới, đổi qua <paramref name="swap"/>, rồi cho client cũ nghỉ hưu (dispose khi hết truy vấn bay, tối đa 5 s).</summary>
+        /// <summary>
+        /// Danh sách máy DoH (endpoint/bootstrap) đổi thì dựng client mới, đổi qua <paramref name="swap"/> (xoá cache), rồi cho
+        /// client cũ nghỉ hưu (dispose khi hết truy vấn bay, tối đa 5 s). Không đổi thì giữ nguyên client và cache.
+        /// </summary>
         public void Replace(Action<IDnsUpstream> swap)
         {
-            var next = _factory(_servers());
+            var servers = _servers();
+            if (SameServers(servers, _current)) return;
+            var next = _factory(servers);
+            _current = servers;
             var nextUpstream = new TrackedUpstream(next);
             var oldClient = _client;
             var oldUpstream = _upstream;
@@ -119,6 +127,10 @@ public sealed class CoreFeatureServices(
         }
 
         public void Dispose() => _client.Dispose();
+
+        private static bool SameServers(IReadOnlyList<DohServer> a, IReadOnlyList<DohServer> b) =>
+            a.Count == b.Count && a.Zip(b).All(pair => pair.First.Endpoint == pair.Second.Endpoint
+                                                       && pair.First.BootstrapAddresses.SequenceEqual(pair.Second.BootstrapAddresses));
     }
 
     private class RunningService(Task completion, Func<ValueTask> stop, DohSlot doh, Action<IDnsUpstream> swapDoh, Action<FeatureTuning>? applySplit)

@@ -105,6 +105,44 @@ public sealed class CoreFeatureServicesTests
     }
 
     [Fact]
+    public async Task Dns_stub_keeps_doh_client_and_cache_when_only_tuning_changes()
+    {
+        var port = FreePort();
+        IReadOnlyList<DohServer> servers = [DohServer.Cloudflare, DohServer.Google];
+        var created = new List<FakeHttpHandler>();
+        var services = new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, port),
+            dohFactory: s =>
+            {
+                var handler = new FakeHttpHandler((_, _) =>
+                    Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300))));
+                created.Add(handler);
+                return new DohClient(handler, s);
+            });
+        var stub = services.StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+        try
+        {
+            await AskAsync(port);
+
+            // Danh sách mới nhưng cùng endpoint/bootstrap (vd dựng lại từ settings khi chỉ đổi điểm cắt/độ trễ).
+            servers = [DohServer.Cloudflare with { }, DohServer.Google with { BootstrapAddresses = [.. DohServer.Google.BootstrapAddresses] }];
+            Assert.True(stub.TryApplyTuning(new FeatureTuning(new LunaDns.Core.Tls.HelloSplit(LunaDns.Core.Tls.SplitMode.MidSni),
+                TimeSpan.FromMilliseconds(3))));
+            await AskAsync(port);
+
+            Assert.Single(created);
+            Assert.Single(created[0].Requests); // lần hai trúng cache: cache không bị xoá
+
+            servers = [DohServer.Cloudflare, DohServer.Google with { BootstrapAddresses = [IPAddress.Parse("8.8.8.8")] }];
+            Assert.True(stub.TryApplyTuning(FeatureTuning.Default));
+            Assert.Equal(2, created.Count);
+        }
+        finally
+        {
+            await stub.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Sni_proxy_applies_tuning_live_on_same_port()
     {
         var port = FreePort();
