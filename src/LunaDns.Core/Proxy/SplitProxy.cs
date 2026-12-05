@@ -38,6 +38,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
     private readonly byte[] _pacResponse;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _slots = new(MaxConnections);
+    private volatile Tuning _tuning;
     private Task _loop = Task.CompletedTask;
     private int _active;
     /// <summary>Chỉ cho test: gọi trước mỗi lần chờ kết nối; ném ra thì vòng nghe coi như socket lỗi.</summary>
@@ -49,6 +50,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
         _options = options;
         _connector = connector;
         _logger = logger;
+        _tuning = new Tuning(options.Split, options.SplitDelay);
         LocalEndPoint = (IPEndPoint)listener.LocalEndPoint!;
         PacUrl = new Uri($"http://127.0.0.1:{LocalEndPoint.Port}/proxy.pac");
 
@@ -70,6 +72,20 @@ public sealed partial class SplitProxy : IAsyncDisposable
 
     /// <summary>Xong khi vòng nghe dừng; faulted nếu socket lỗi bất ngờ. Watchdog (KH5) chờ task này.</summary>
     public Task Completion => _loop;
+
+    /// <summary>
+    /// D1: đổi điểm cắt, cắt record và độ trễ khi proxy đang chạy. Chỉ kết nối mở SAU lệnh này dùng giá trị mới
+    /// (đọc một lần lúc CONNECT được nhận); kết nối đang chạy giữ nguyên.
+    /// </summary>
+    public void UpdateTuning(HelloSplit split, TimeSpan delay)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        if (delay < TimeSpan.Zero || delay > SplitWriter.MaxDelay)
+            throw new ArgumentException("Độ trễ cắt gói phải nằm trong khoảng 0–20 ms.", nameof(delay));
+        _tuning = new Tuning(split, delay);
+    }
+
+    private sealed record Tuning(HelloSplit Split, TimeSpan Delay);
 
     public static SplitProxy Start(SplitProxyOptions options, IUpstreamConnector connector, ILogger<SplitProxy>? logger = null)
     {
@@ -283,6 +299,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
             return;
         }
 
+        var tuning = _tuning; // một lần cho cả kết nối: UpdateTuning không đổi kết nối đang chạy
         Stream upstream;
         try
         {
@@ -301,7 +318,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
         try
         {
             await client.WriteAsync(Established, _stop.Token).ConfigureAwait(false);
-            await ForwardFirstRecordAsync(client, upstream, buffer, count).ConfigureAwait(false);
+            await ForwardFirstRecordAsync(client, upstream, buffer, count, tuning).ConfigureAwait(false);
             await RelayAsync(client, upstream).ConfigureAwait(false);
         }
         finally
@@ -318,12 +335,12 @@ public sealed partial class SplitProxy : IAsyncDisposable
     /// Đọc trọn TLS record đầu tiên của client rồi ghi cắt gói sang máy chủ. Dữ liệu không phải record handshake,
     /// hoặc record khai dài quá cỡ, thì chuyển nguyên.
     /// </summary>
-    private async Task ForwardFirstRecordAsync(Stream client, Stream upstream, byte[] buffer, int count)
+    private async Task ForwardFirstRecordAsync(Stream client, Stream upstream, byte[] buffer, int count, Tuning tuning)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         timeout.CancelAfter(FirstBytesTimeout);
         var (filled, recordLength) = await TlsTunnel.ReadFirstRecordAsync(client, buffer, count, timeout.Token).ConfigureAwait(false);
-        await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, filled, recordLength, _options.Split, _options.SplitDelay, _stop.Token).ConfigureAwait(false);
+        await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, filled, recordLength, tuning.Split, tuning.Delay, _stop.Token).ConfigureAwait(false);
     }
 
     /// <summary>Chuyển byte hai chiều tới khi một bên đóng, rồi dừng chiều còn lại.</summary>

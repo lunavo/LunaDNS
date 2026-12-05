@@ -17,6 +17,10 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
     private CancellationTokenSource? _run;
     private NetworkId? _handled;
     private bool _applied;
+    private CancellationTokenSource? _recheck;
+    private int _recheckAttempt;
+    private static readonly TimeSpan FirstRecheck = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxRecheck = TimeSpan.FromMinutes(10);
 
     public NetworkSnapshot? Network { get; private set; }
 
@@ -49,6 +53,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
     public Task OnNetworkChangedAsync(NetworkSnapshot? snapshot)
     {
         _run?.Cancel();
+        CancelRecheck();
         _handled = null;
         Network = snapshot;
         _applied = false;
@@ -57,7 +62,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         return HandleAsync();
     }
 
-    public Task OnBusyEndedAsync() => Network?.Id == _handled ? Task.CompletedTask : HandleAsync();
+    public Task OnBusyEndedAsync() => Network?.Id == _handled || _recheck is not null ? Task.CompletedTask : HandleAsync();
 
     private async Task HandleAsync()
     {
@@ -138,12 +143,62 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         {
             if (await host.GetTuningAsync() is { } tuning) Save(net, tuning.Doh, tuning.Candidate);
             ShowBlocked = false;
+            CancelRecheck();
             LogSaved(logger, net.Id.Short);
             return;
         }
-        if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
+        // D7: chưa ra được Internet (captive portal, Wi-Fi chưa đăng nhập) thì không kết luận "bị chặn Steam".
+        if (await host.CheckConnectivityAsync(CancellationToken.None) != ConnectivityState.Online)
+        {
+            if (Network?.Id != net.Id) return;
+            ShowBlocked = false;
+            _handled = null; // lượt này chưa trả lời được gì; lượt kiểm lại phải được chạy
+            LogNotConnected(logger, net.Id.Short);
+            ScheduleRecheck(net);
+            return;
+        }
+        CancelRecheck();        if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
         ShowBlocked = true;
         LogBlocked(logger, net.Id.Short);
+    }
+
+    private void CancelRecheck()
+    {
+        var recheck = Interlocked.Exchange(ref _recheck, null);
+        recheck?.Cancel();
+        _recheckAttempt = 0;
+    }
+
+    /// <summary>D7: kiểm lại sau 30 s, 60 s, 120 s ... tối đa 10 phút mỗi lần; huỷ khi đổi mạng hoặc khi đã trả lời được.</summary>
+    private void ScheduleRecheck(NetworkSnapshot net)
+    {
+        var previous = Interlocked.Exchange(ref _recheck, null);
+        previous?.Cancel();
+        var delay = TimeSpan.FromTicks(Math.Min(FirstRecheck.Ticks << Math.Min(_recheckAttempt, 10), MaxRecheck.Ticks));
+        _recheckAttempt++;
+        var source = new CancellationTokenSource();
+        _recheck = source;
+        _ = RecheckAsync(net, delay, source);
+    }
+
+    private async Task RecheckAsync(NetworkSnapshot net, TimeSpan delay, CancellationTokenSource source)
+    {
+        try
+        {
+            await Task.Delay(delay, time, source.Token);
+            if (!ReferenceEquals(_recheck, source) || Network?.Id != net.Id) return;
+            _recheck = null; // để OnBusyEndedAsync chạy lại được nếu lượt này gặp lúc bận
+            _handled = null;
+            await HandleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Đổi mạng hoặc đã có câu trả lời: thôi kiểm lại.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRunFailed(logger, net.Id.Short, ex.GetType().Name);
+        }
     }
 
     public void OnTuneSucceeded(DohProvider doh, TuneCandidate candidate)
@@ -207,6 +262,9 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra đạt, đã lưu")]
     private static partial void LogSaved(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: chưa thông mạng, kiểm lại sau")]
+    private static partial void LogNotConnected(ILogger logger, string network);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra bị chặn")]
     private static partial void LogBlocked(ILogger logger, string network);

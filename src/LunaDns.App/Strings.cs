@@ -45,6 +45,7 @@ internal static class Strings
     public static string DomainRejectDuplicateFormat => Get(nameof(DomainRejectDuplicateFormat));
     public static string DomainRejectLimitFormat => Get(nameof(DomainRejectLimitFormat));
     public static string AllOk => Get(nameof(AllOk));
+    public static string NetworkDownLine => Get(nameof(NetworkDownLine));
     public static string UnreachableHint => Get(nameof(UnreachableHint));
     public static string ApplyRecommendedButton => Get(nameof(ApplyRecommendedButton));
     public static string TuneButton => Get(nameof(TuneButton));
@@ -113,7 +114,6 @@ internal static class Strings
     public static string DisableAllButton => Get(nameof(DisableAllButton));
     public static string DisableAllDone => Get(nameof(DisableAllDone));
     public static string AdvancedHeader => Get(nameof(AdvancedHeader));
-    public static string AdvancedHint => Get(nameof(AdvancedHint));
     public static string SplitModeLabel => Get(nameof(SplitModeLabel));
     public static string SplitModeFirstByte => Get(nameof(SplitModeFirstByte));
     public static string SplitModeMidSni => Get(nameof(SplitModeMidSni));

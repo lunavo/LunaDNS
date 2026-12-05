@@ -49,6 +49,9 @@ internal sealed partial class AppServices : IAsyncDisposable
 
     public AppPaths Paths { get; }
 
+    /// <summary>D7: kiểm tra mạng đã ra Internet chưa (HTTP thường tới điểm đối chứng). Test thay bằng bản giả.</summary>
+    public ConnectivityCheck Connectivity { get; set; } = new(ConnectivityCheck.CreateHandler());
+
     public ILoggerFactory LoggerFactory { get; }
 
     public IFeatureController Features { get; }

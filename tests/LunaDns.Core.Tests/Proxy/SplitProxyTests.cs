@@ -279,4 +279,29 @@ public sealed class SplitProxyTests : IAsyncLifetime
         Assert.Equal(sni.Offset + sni.Length / 2, writes[0].Length);
         Assert.All(writes, w => Assert.Equal(0x16, w[0]));
     }
+    [Fact]
+    public async Task UpdateTuning_leaves_open_connection_alone_and_applies_to_next_one()
+    {
+        var first = new RecordingStream();
+        var second = new RecordingStream();
+        var queue = new Queue<RecordingStream>([first, second]);
+        _connector.Connect = (_, _) => queue.Dequeue();
+        Assert.True(ClientHelloParser.TryFindSni(Hello, out var sni));
+        await using var open = await OpenTunnelAsync(_proxy);
+
+        _proxy.UpdateTuning(new HelloSplit(SplitMode.MidSni, Records: true), TimeSpan.Zero);
+        await using var fresh = await OpenTunnelAsync(_proxy);
+        await open.WriteAsync(Hello);
+        await fresh.WriteAsync(Hello);
+        await ProxyTestClient.WaitUntilAsync(() => first.TotalBytes == Hello.Length && second.TotalBytes == Hello.Length + 5);
+
+        Assert.Single(first.Writes[0]);
+        Assert.Equal(sni.Offset + sni.Length / 2, second.Writes[0].Length);
+    }
+
+    [Fact]
+    public void UpdateTuning_rejects_delay_over_limit()
+    {
+        Assert.Throws<ArgumentException>(() => _proxy.UpdateTuning(HelloSplit.Default, TimeSpan.FromMilliseconds(21)));
+    }
 }

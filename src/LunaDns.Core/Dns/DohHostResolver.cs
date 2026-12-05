@@ -6,7 +6,7 @@ namespace LunaDns.Core.Dns;
 /// <summary>Phân giải qua DoH (hoặc bất kỳ <see cref="IDnsUpstream"/> nào), không đụng DNS hệ thống.</summary>
 public sealed class DohHostResolver : IHostResolver
 {
-    private readonly IDnsUpstream _upstream;
+    private volatile IDnsUpstream _upstream;
     private readonly DnsCache? _cache;
     private readonly InFlightQueries _inFlight;
 
@@ -18,6 +18,16 @@ public sealed class DohHostResolver : IHostResolver
         _inFlight = inFlight ?? new InFlightQueries();
     }
 
+    /// <summary>D1: đổi máy DoH khi proxy đang chạy; xoá cache và truy vấn đang bay. Trả upstream cũ.</summary>
+    public IDnsUpstream SwapUpstream(IDnsUpstream next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        var previous = Interlocked.Exchange(ref _upstream, next);
+        _cache?.Clear();
+        _inFlight.Clear();
+        return previous;
+    }
+
     public async Task<IReadOnlyList<IPAddress>> ResolveAsync(string host, CancellationToken cancellationToken)
     {
         var query = DnsWire.BuildQuery(host, DnsWire.TypeA);
@@ -25,7 +35,8 @@ public sealed class DohHostResolver : IHostResolver
         if (_cache is not null && _cache.TryGet(question, 0, out var cached))
             return DnsWire.ReadAddresses(cached);
 
-        var response = await _inFlight.RunAsync(question, () => _upstream.QueryAsync(query, CancellationToken.None), cancellationToken)
+        var upstream = _upstream;
+        var response = await _inFlight.RunAsync(question, () => upstream.QueryAsync(query, CancellationToken.None), cancellationToken)
             .ConfigureAwait(false);
         if (!DnsWire.IsResponseTo(response, question))
             throw new DohException($"Máy chủ DoH trả lời sai câu hỏi cho {question.Name}.");

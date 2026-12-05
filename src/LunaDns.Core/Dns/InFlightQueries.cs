@@ -30,6 +30,12 @@ public sealed class InFlightQueries
         return shared.WaitAsync(cancellationToken);
     }
 
+    /// <summary>D1: truy vấn mới sau lệnh này không gộp vào truy vấn đang bay tới upstream cũ; bên đang chờ vẫn nhận kết quả.</summary>
+    public void Clear()
+    {
+        lock (_gate) _running.Clear();
+    }
+
     private async Task PumpAsync(DnsQuestion question, Func<Task<byte[]>> start, TaskCompletionSource<byte[]> source)
     {
         try
@@ -43,7 +49,11 @@ public sealed class InFlightQueries
         }
         finally
         {
-            lock (_gate) _running.Remove(question);
+            // Chỉ gỡ đúng mục của mình: sau Clear() có thể đã có truy vấn mới cùng câu hỏi.
+            lock (_gate)
+            {
+                if (_running.TryGetValue(question, out var current) && ReferenceEquals(current, source.Task)) _running.Remove(question);
+            }
         }
     }
 }

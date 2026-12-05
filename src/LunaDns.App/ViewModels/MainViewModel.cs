@@ -45,6 +45,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private (bool Dns, bool Proxy, ControllerAvailability Availability, bool Outdated) _shown;
     private bool _polling;
     private ProbeSummary? _summary;
+    /// <summary>D7: lượt Kiểm tra gần nhất có host không vào được và mạng chưa thông (captive portal hoặc ngoại tuyến).</summary>
+    private bool _networkDown;
     private string _probeStatus = Strings.NotCheckedYet;
     private string _probeHint = string.Empty;
     private string _message = string.Empty;
@@ -59,6 +61,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private EffectiveCatalog _catalog = EffectiveCatalog.Builtin;
     private readonly DomainListUpdater _domainListUpdater;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly TuningCoalescer _tuningCoalescer;
     private bool _disposed;
     private bool _applyingDomains;
     private bool _daemonNeedsUpdate;
@@ -87,6 +90,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _maintenance = new Maintenance(prompts, shell);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError);
         _quit = quit;
+        _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, AnyFeatureOn, ApplyTuningLiveAsync);
         _logger = services.LoggerFactory.CreateLogger<MainViewModel>();
         // KH6 U0: PUBG ra khỏi v1, giao diện chỉ còn hai công tắc.
         Features =
@@ -289,7 +293,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         private set => SetProperty(ref _overall, value);
     }
 
-    // Mục Nâng cao: ghi settings.json ngay; dịch vụ đang chạy giữ cấu hình cũ tới lần bật sau.
+    // Mục Nâng cao: ghi settings.json ngay; tính năng đang chạy thì sau 800 ms yên lặng áp nóng (D1), tắt thì chỉ lưu.
     public int SplitModeIndex
     {
         get => _services.Settings.SplitMode == SplitMode.MidSni ? 1 : 0;
@@ -669,6 +673,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     Task<IReadOnlyList<ProbeResult>> INetworkProfileHost.ProbeSteamAsync(CancellationToken cancellationToken) =>
         Task.Run(() => _services.ProbeSteamAsync(cancellationToken), cancellationToken);
 
+    Task<ConnectivityState> INetworkProfileHost.CheckConnectivityAsync(CancellationToken cancellationToken) =>
+        _services.Connectivity.CheckAsync(cancellationToken);
+
     Task INetworkProfileHost.RunBusyAsync(Func<Task> work) => RunBusyAsync(Features, work);
 
     void INetworkProfileHost.ShowError(string message) => ShowMessage(message, Tone.Error);
@@ -739,6 +746,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _lifetime.Cancel();
         _cancelDoh?.Invoke();
         _cancelTune?.Invoke();
+        _tuningCoalescer.Dispose();
         _services.Features.FeatureStopped -= OnFeatureStopped;
         _watcher?.Dispose();
     }
@@ -882,10 +890,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ShowProbeCustomHint = false;
         CanApplyRecommended = false;
         _summary = null;
+        _networkDown = false;
         using var timeout = new CancellationTokenSource(ProbeTimeout);
         try
         {
             _summary = await Task.Run(() => _services.ProbeAsync(timeout.Token));
+            // D7: có host không vào được thì xem mạng đã thông chưa; chưa thì dòng kết quả nói "Mạng chưa thông" thay vì "Không vào được".
+            if (_summary.AnyUnreachable) _networkDown = await _services.Connectivity.CheckAsync(timeout.Token) != ConnectivityState.Online;
             ShowGroupProbes(_summary);
             if (_services.LastProbe is { } probe) await ProfileStepAsync(p => p.OnCheckCompletedAsync(probe));
         }
@@ -901,8 +912,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var status = _services.Features.Status;
         ProbeStatus = Strings.Format(nameof(Strings.CheckedAtFormat), _summary.CheckedAt);
         ProbeLines.Clear();
-        foreach (var group in _summary.Groups) ProbeLines.Add(ProbeLineViewModel.From(group, status));
-        ProbeHint = _summary.AnyUnreachable ? Strings.UnreachableHint
+        foreach (var group in _summary.Groups)
+            ProbeLines.Add(_networkDown && group.Worst == ProbeVerdict.Unreachable ? ProbeLineViewModel.NetworkDown(group) : ProbeLineViewModel.From(group, status));
+        ProbeHint = _networkDown && _summary.AnyUnreachable ? Strings.NetworkDownLine
+            : _summary.AnyUnreachable ? Strings.UnreachableHint
             : _summary.Groups.All(g => g.Worst == ProbeVerdict.Ok) ? Strings.AllOk
             : string.Empty;
         CanApplyRecommended = _summary.PendingSteamRemedies(status) != ProbeRemedies.None;
@@ -916,6 +929,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var group = summary.Groups.FirstOrDefault(g => g.Group == row.Group);
             if (group is null) row.ShowProbe(null, null);
+            else if (_networkDown && group.Worst == ProbeVerdict.Unreachable) row.ShowProbe(Strings.NetworkDownLine, Tone.Warning);
             else if (group.Group == DomainGroup.Custom && group.Results.Count(r => r.Verdict == ProbeVerdict.Unreachable) is > 0 and var unhelped)
                 row.ShowProbe(Strings.Format(nameof(Strings.DomainRowProbeUnhelpedFormat), unhelped), Tone.Error);
             else if (group.Worst == ProbeVerdict.Ok) row.ShowProbe(Strings.DomainRowProbeOk, Tone.Good);
@@ -1260,6 +1274,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var before = _services.Settings;
             _services.Settings = change(before);
+            if (TuningSignature(before) != TuningSignature(_services.Settings)) _tuningCoalescer.Request();
             if (ShouldRefreshCustomDohStatus(before, _services.Settings, _isSavingCustomDoh)) RefreshCustomDohStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1269,6 +1284,29 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             ShowMessage(Strings.UnexpectedError, Tone.Error);
         }
         NotifyTuningSettingsChanged();
+    }
+
+    /// <summary>Phần settings ảnh hưởng dịch vụ đang chạy: điểm cắt, độ trễ và máy DoH (kể cả Tự nhập).</summary>
+    private static string TuningSignature(AppSettings s) =>
+        $"{s.EffectiveDoh()}|{s.CurrentCandidate()}|{string.Join(',', s.DohServers().Select(d => $"{d.Endpoint}={string.Join('/', d.BootstrapAddresses)}"))}";
+
+    private bool AnyFeatureOn()
+    {
+        var status = _services.Features.Status;
+        return status.DnsRouting || status.SniProxy;
+    }
+
+    /// <summary>D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Lỗi áp thì báo, settings vẫn đã lưu.</summary>
+    private async Task ApplyTuningLiveAsync(CancellationToken cancellationToken)
+    {
+        var settings = _services.Settings;
+        var result = await Task.Run(() => _services.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate()), cancellationToken)
+            .ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() =>
+        {
+            NotifyTuningSettingsChanged();
+            if (!result.Success) ShowMessage(result.Message ?? Strings.UnexpectedError, Tone.Error);
+        });
     }
 
     private void NotifyTuningSettingsChanged()
