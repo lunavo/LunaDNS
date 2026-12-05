@@ -183,6 +183,7 @@ internal static class Strings
     public static string ServiceCliMissing => Get(nameof(ServiceCliMissing));
     public static string DaemonNeedsUpdate => Get(nameof(DaemonNeedsUpdate));
     public static string OpenLogFolderButton => Get(nameof(OpenLogFolderButton));
+    public static string BannerOverflowFormat => Get(nameof(BannerOverflowFormat));
     public static string RevealReport => Get(nameof(RevealReport));
     public static string OpenFolderFailedFormat => Get(nameof(OpenFolderFailedFormat));
     public static string ServiceLogOutdated => Get(nameof(ServiceLogOutdated));
@@ -272,6 +273,34 @@ internal static class Strings
     public static string CloseButton => Get(nameof(CloseButton));
     public static string ProbeCustomSummaryFormat => Get(nameof(ProbeCustomSummaryFormat));
     public static string ProbeCustomHint => Get(nameof(ProbeCustomHint));
+    public static string VerdictNotChecked => Get(nameof(VerdictNotChecked));
+    public static string VerdictNetworkDown => Get(nameof(VerdictNetworkDown));
+    public static string VerdictNotBlocked => Get(nameof(VerdictNotBlocked));
+    public static string VerdictBlockedFormat => Get(nameof(VerdictBlockedFormat));
+    public static string VerdictBlockDns => Get(nameof(VerdictBlockDns));
+    public static string VerdictBlockSni => Get(nameof(VerdictBlockSni));
+    public static string VerdictThrough => Get(nameof(VerdictThrough));
+    public static string VerdictProxyUnverified => Get(nameof(VerdictProxyUnverified));
+    public static string VerdictSteamGroupOff => Get(nameof(VerdictSteamGroupOff));
+    public static string EnableSniProxyButton => Get(nameof(EnableSniProxyButton));
+    public static string RetryButton => Get(nameof(RetryButton));
+    public static string VerdictStuckFormat => Get(nameof(VerdictStuckFormat));
+    public static string VerdictFeatureErrorFormat => Get(nameof(VerdictFeatureErrorFormat));
+    public static string VerdictUnreachable => Get(nameof(VerdictUnreachable));
+    public static string VerdictRouteChecking => Get(nameof(VerdictRouteChecking));
+    public static string VerdictMore => Get(nameof(VerdictMore));
+    public static string VerdictRecheck => Get(nameof(VerdictRecheck));
+    public static string DetailsHeader => Get(nameof(DetailsHeader));
+    public static string StillStuckButton => Get(nameof(StillStuckButton));
+    public static string ProbeRouteThrough => Get(nameof(ProbeRouteThrough));
+    public static string StillStuckTitle => Get(nameof(StillStuckTitle));
+    public static string StillStuckQuitSteam => Get(nameof(StillStuckQuitSteam));
+    public static string StillStuckEnableBoth => Get(nameof(StillStuckEnableBoth));
+    public static string StillStuckEnableBothButton => Get(nameof(StillStuckEnableBothButton));
+    public static string StillStuckTune => Get(nameof(StillStuckTune));
+    public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
+    public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
+    public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";
@@ -291,6 +320,9 @@ internal static class Strings
     public static string Error(FeatureError error) => Get("Error_" + error);
 
     public static string Verdict(ProbeVerdict verdict) => Get("Verdict_" + verdict);
+
+    /// <summary>K2: lý do "Steam còn kẹt" theo kết quả kiểm tra đường đi (K1).</summary>
+    public static string RouteReason(RouteVerdict verdict) => Get("RouteReason_" + verdict);
 
     public static string FeatureTitle(Feature feature) => Get("Feature_" + feature);
 

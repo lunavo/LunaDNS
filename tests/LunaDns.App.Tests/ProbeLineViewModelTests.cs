@@ -78,4 +78,36 @@ public sealed class ProbeLineViewModelTests
 
         Assert.Equal(name, line.Group);
     }
+    [Fact]
+    public void Steam_line_through_lunadns_drops_the_sni_wording()
+    {
+        var group = new ProbeGroupSummary(DomainGroup.Steam, [new ProbeResult("store.steampowered.com", ProbeVerdict.SniFiltered, [], [], false)]);
+
+        var line = ProbeLineViewModel.From(group, new FeatureStatus(true, true, false, 18080, 0), RouteVerdict.Through);
+
+        Assert.Equal("Đường gốc bị chặn, qua LunaDNS thì thông", line.Detail);
+        Assert.Equal("Good", line.Tone.ToString());
+    }
+
+    [Fact]
+    public void Other_groups_ignore_the_steam_route_check()
+    {
+        var group = new ProbeGroupSummary(DomainGroup.Reddit, [new ProbeResult("www.reddit.com", ProbeVerdict.SniFiltered, [], [], false)]);
+
+        var line = ProbeLineViewModel.From(group, new FeatureStatus(true, true, false, 18080, 0), RouteVerdict.Through);
+
+        Assert.Equal("Bị lọc SNI · đang né bằng Proxy SNI", line.Detail);
+    }
+
+    [Fact]
+    public void Steam_line_keeps_sni_wording_when_only_dns_routing_is_on()
+    {
+        // K1 Through với chỉ Định tuyến DNS không chứng minh né được lọc SNI: giữ câu thường (đang thiếu Proxy SNI).
+        var group = new ProbeGroupSummary(DomainGroup.Steam, [new ProbeResult("store.steampowered.com", ProbeVerdict.SniFiltered, [], [], false)]);
+
+        var line = ProbeLineViewModel.From(group, new FeatureStatus(true, false, false, null, 0), RouteVerdict.Through);
+
+        Assert.NotEqual("Đường gốc bị chặn, qua LunaDNS thì thông", line.Detail);
+        Assert.Equal(ProbeLineViewModel.From(group, new FeatureStatus(true, false, false, null, 0)).Detail, line.Detail);
+    }
 }

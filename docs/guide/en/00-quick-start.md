@@ -65,8 +65,8 @@ Windows 11 with Smart App Control turned on blocks unsigned exe files completely
 **I can't see any version on the Releases page?**
 A new release that is still a draft is visible only to the people who make the app. Wait until it is published, or ask whoever sent you the link.
 
-**I turned it on, but Kiểm tra (Check) still says "Bị lọc SNI" (SNI filtered)?**
-This is normal: Kiểm tra measures the original network path, not the one through LunaDNS. Just try opening Steam.
+**I turned it on, but Steam still does not open?**
+Look at the **Kết luận** (Verdict) card: if it says *"Đã bật nhưng Steam còn kẹt…"* (On, but Steam is still stuck), follow the reason on the card; if it says *"Đã thử qua LunaDNS: Steam thông"* (Tried through LunaDNS: Steam gets through), **quit Steam completely** (tray icon → Exit) and open it again. Click **Vẫn không vào được?** (Still can't get in?) for a step-by-step checklist ([details](04-check-and-suggestions.md#still-cant-get-in-vẫn-không-vào-được)).
 
 **The app was shut down abruptly (power cut, killed) and now Steam won't open?**
 Open LunaDNS again: it undoes whatever was left behind. With the Setup version, restarting the PC also works. See [Uninstall and cleanup](07-uninstall-and-cleanup.md).

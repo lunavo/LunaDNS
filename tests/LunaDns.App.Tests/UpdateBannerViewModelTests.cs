@@ -18,6 +18,24 @@ public sealed class UpdateBannerViewModelTests
     private static UpdateCheckResult Newer() => new(UpdateStatus.NewerAvailable, new Version(0, 9, 1), Url);
 
     [Fact]
+    public void Registers_in_BannerQueue_and_leaves_it_when_dismissed_or_skipped()
+    {
+        var queue = new BannerQueue();
+        var banner = new UpdateBannerViewModel(_shell, new Version(0, 9, 0, 0), _errors.Add, () => _skipped, v => _skipped = v, queue);
+
+        banner.Show(Newer());
+        Assert.Equal(BannerKind.Update, queue.Current!.Kind);
+        Assert.Equal(banner.Text, queue.Current.Text);
+
+        banner.DismissCommand.Execute(null);
+        Assert.Null(queue.Current);
+
+        banner.Show(Newer());
+        banner.SkipCommand.Execute(null);
+        Assert.Null(queue.Current);
+    }
+
+    [Fact]
     public void Hidden_until_shown()
     {
         var banner = Create();

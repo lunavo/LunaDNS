@@ -20,7 +20,8 @@ public sealed partial class SplitProxy : IAsyncDisposable
     public const int TlsPort = 443;
     private const int MaxConnections = 256;
     private static readonly TimeSpan FirstBytesTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>Hạn phân giải DoH + nối upstream cho một CONNECT; hết hạn thì trả 502. Bên thử proxy (K1) phải chờ lâu hơn hạn này.</summary>
+    public static readonly TimeSpan UpstreamConnectTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly byte[] Established = "HTTP/1.1 200 Connection Established\r\n\r\n"u8.ToArray();
     private static readonly byte[] BadRequest = Status("400 Bad Request");
@@ -304,7 +305,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
         try
         {
             using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-            connectTimeout.CancelAfter(ConnectTimeout);
+            connectTimeout.CancelAfter(UpstreamConnectTimeout);
             upstream = await _connector.ConnectAsync(host, port, connectTimeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (!_stop.IsCancellationRequested)

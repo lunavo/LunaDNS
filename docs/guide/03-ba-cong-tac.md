@@ -17,7 +17,7 @@ Cửa sổ chính chia theo việc bạn muốn làm, từ trên xuống:
 | **Cập nhật** | Dòng *"Đang dùng LunaDNS x.y.z"*, **Kiểm tra cập nhật**, **Tự cập nhật danh sách tên miền** | [Cài đặt](01-cai-dat.md#nâng-cấp), [Tự cập nhật danh sách](#tự-cập-nhật-danh-sách) |
 | **Gỡ & dọn** | **Tắt hết & khôi phục**, **Gỡ khỏi máy** (bản Setup, và macOS), ô **Tự chạy khi đăng nhập**, **Xoá mọi cấu hình theo mạng**, danh sách **Mạng đã lưu**; bản portable thì có thêm dòng chỉ cách gỡ | [Tắt](#tắt), [Mạng đã lưu](#mạng-đã-lưu), [Tự chạy khi đăng nhập](#tự-chạy-khi-đăng-nhập), [Gỡ và dọn](07-go-va-don-dep.md) |
 
-Các dải báo (thông báo, có bản mới, dịch vụ nền macOS) luôn hiện ở đầu cửa sổ.
+Các dải báo (thông báo, có bản mới, dịch vụ nền macOS) hiện ở đầu cửa sổ, **mỗi lúc một dải** theo mức ưu tiên (lỗi > mạng mới bị chặn > bật lại tính năng > có bản mới > thông báo thường). Dải còn lại gom vào nút **+N thông báo** (bấm để xem danh sách); đóng dải đang hiện thì dải kế lên. Riêng dải dịch vụ nền macOS luôn ghim riêng ở trên cùng.
 
 ## Định tuyến DNS
 

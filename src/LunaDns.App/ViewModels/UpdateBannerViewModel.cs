@@ -12,13 +12,15 @@ internal sealed class UpdateBannerViewModel : ObservableObject
     private readonly string _current;
     private readonly Func<string?> _skippedVersion;
     private readonly Action<string> _saveSkippedVersion;
+    private readonly BannerQueue? _queue;
     private UpdateCheckResult? _update;
 
     /// <param name="skippedVersion">Phiên bản đã "Bỏ qua bản này" (D5); null nếu chưa. Bản mới hơn nữa vẫn báo.</param>
     /// <param name="saveSkippedVersion">Lưu phiên bản bỏ qua vào settings.</param>
     public UpdateBannerViewModel(ISystemShell shell, Version current, Action<Exception> onError,
-        Func<string?>? skippedVersion = null, Action<string>? saveSkippedVersion = null)
+        Func<string?>? skippedVersion = null, Action<string>? saveSkippedVersion = null, BannerQueue? queue = null)
     {
+        _queue = queue;
         _shell = shell;
         _current = UpdateChecker.Normalize(current).ToString();
         _skippedVersion = skippedVersion ?? (() => null);
@@ -75,5 +77,6 @@ internal sealed class UpdateBannerViewModel : ObservableObject
         _update = update;
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(Text));
+        _queue?.Set(BannerKind.Update, _update is null ? null : Text);
     }
 }

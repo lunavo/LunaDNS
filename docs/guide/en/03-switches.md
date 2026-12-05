@@ -17,7 +17,7 @@ The main window is arranged by what you want to do, top to bottom:
 | **Cập nhật** (Update) | The line *"Đang dùng LunaDNS x.y.z"* ("Using LunaDNS x.y.z"), **Kiểm tra cập nhật** (Check for updates), **Tự cập nhật danh sách tên miền** (Auto-update domain list) | [Install](01-install.md#upgrade), [Auto-update the domain list](#auto-update-the-domain-list) |
 | **Gỡ & dọn** (Remove & clean up) | **Tắt hết & khôi phục** (Turn all off & restore), **Gỡ khỏi máy** (Remove from this PC; Setup version, and macOS), the **Tự chạy khi đăng nhập** (Start at sign-in) box, **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations), the **Mạng đã lưu** (Saved networks) list; the portable version also has a line telling you how to uninstall | [Turning off](#turning-off), [Saved networks](#saved-networks), [Start at sign-in](#start-at-sign-in), [Uninstall and cleanup](07-uninstall-and-cleanup.md) |
 
-Banners (messages, new version, macOS background service) always appear at the top of the window.
+Banners (messages, new version, macOS background service) appear at the top of the window, **one at a time** by priority (errors > a new network that looks blocked > turn a feature back on > new version > ordinary messages). The rest are folded into a **+N thông báo** (+N notices) button that opens the list; close the banner on show and the next one comes up. The macOS background-service banner is the exception: it is always pinned on its own at the top.
 
 ## DNS routing (Định tuyến DNS)
 

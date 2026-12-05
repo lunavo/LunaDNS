@@ -1,5 +1,8 @@
+using LunaDns.Core.Hosts;
+using Microsoft.Extensions.Logging.Abstractions;
 using LunaDns.Core.Platform;
 using LunaDns.Platform.Windows.Diagnostics;
+using LunaDns.Platform.Windows.Hosts;
 using LunaDns.Platform.Windows.Install;
 using LunaDns.Platform.Windows.Net;
 
@@ -31,4 +34,9 @@ internal static partial class PlatformInfo
     public static partial Task<IReadOnlyList<string>?> ServiceLogAsync(AppServices services) => Task.FromResult<IReadOnlyList<string>?>(null);
 
     public static partial INetworkIdentity CreateNetworkIdentity() => new WindowsNetworkIdentity();
+
+    public static partial string HostsFolder() => Path.GetDirectoryName(HostsFileStore.DefaultPath())!;
+
+    public static partial IHostsOverrideReader CreateHostsOverrideReader() =>
+        new HostsOverrideReader(new HostsFileStore(HostsFileStore.DefaultPath()).Read, NullLogger.Instance);
 }

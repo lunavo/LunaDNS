@@ -170,6 +170,7 @@
   <data name="ServiceCliMissing" xml:space="preserve"><value>Không thấy file lunadns đi kèm app. Cài bằng Terminal: sudo lunadns install (xem docs/guide/09-macos.md).</value></data>
   <data name="DaemonNeedsUpdateTuning" xml:space="preserve"><value>Dịch vụ nền cần được cài lại để áp cấu hình mới. Bấm Cài dịch vụ nền.</value></data>
   <data name="OpenLogFolderButton" xml:space="preserve"><value>Mở thư mục log</value></data>
+  <data name="BannerOverflowFormat" xml:space="preserve"><value>+{0} thông báo</value></data>
   <data name="RevealReport" xml:space="preserve"><value>Hiện trong Explorer</value></data>
   <data name="RevealReport_Mac" xml:space="preserve"><value>Hiện trong Finder</value></data>
   <data name="OpenFolderFailedFormat" xml:space="preserve"><value>Không mở được thư mục: {0}</value></data>
@@ -297,4 +298,37 @@
   <data name="ClearNetworkProfiles" xml:space="preserve"><value>Xoá mọi cấu hình theo mạng</value></data>
   <data name="ClearNetworkProfilesTitle" xml:space="preserve"><value>Xoá cấu hình theo mạng?</value></data>
   <data name="ClearNetworkProfilesText" xml:space="preserve"><value>LunaDNS sẽ quên cấu hình đã lưu của mọi mạng. Cài đặt đang dùng giữ nguyên.</value></data>
+  <data name="VerdictNotChecked" xml:space="preserve"><value>Chưa kiểm tra mạng này</value></data>
+  <data name="VerdictNetworkDown" xml:space="preserve"><value>Mạng chưa thông. Đăng nhập Wi-Fi rồi kiểm lại</value></data>
+  <data name="VerdictNotBlocked" xml:space="preserve"><value>Steam không bị chặn trên mạng này</value></data>
+  <data name="VerdictBlockedFormat" xml:space="preserve"><value>Steam bị chặn ({0})</value></data>
+  <data name="VerdictBlockDns" xml:space="preserve"><value>DNS</value></data>
+  <data name="VerdictBlockSni" xml:space="preserve"><value>lọc SNI</value></data>
+  <data name="VerdictThrough" xml:space="preserve"><value>Đã thử qua LunaDNS: Steam thông</value></data>
+  <data name="VerdictProxyUnverified" xml:space="preserve"><value>Đã bật; chưa xác minh được đường qua Proxy SNI (dịch vụ nền không báo cổng proxy)</value></data>
+  <data name="VerdictSteamGroupOff" xml:space="preserve"><value>Nhóm Steam đang tắt trong Tên miền: LunaDNS không định tuyến Steam</value></data>
+  <data name="EnableSniProxyButton" xml:space="preserve"><value>Bật Proxy SNI</value></data>
+  <data name="RetryButton" xml:space="preserve"><value>Thử lại</value></data>
+  <data name="VerdictStuckFormat" xml:space="preserve"><value>Đã bật nhưng Steam còn kẹt: {0}</value></data>
+  <data name="VerdictFeatureErrorFormat" xml:space="preserve"><value>Cần xử lý: {0} lỗi</value></data>
+  <data name="VerdictUnreachable" xml:space="preserve"><value>Không vào được Steam từ mạng này, kể cả khi né chặn</value></data>
+  <data name="VerdictRouteChecking" xml:space="preserve"><value>Đang thử đường qua LunaDNS…</value></data>
+  <data name="VerdictMore" xml:space="preserve"><value>Thêm thao tác</value></data>
+  <data name="VerdictRecheck" xml:space="preserve"><value>Kiểm tra lại</value></data>
+  <data name="DetailsHeader" xml:space="preserve"><value>Chi tiết</value></data>
+  <data name="StillStuckButton" xml:space="preserve"><value>Vẫn không vào được?</value></data>
+  <data name="ProbeRouteThrough" xml:space="preserve"><value>Đường gốc bị chặn, qua LunaDNS thì thông</value></data>
+  <data name="RouteReason_DnsNotRouted" xml:space="preserve"><value>DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)</value></data>
+  <data name="RouteReason_ProxyFailed" xml:space="preserve"><value>không nối được Steam qua Proxy SNI</value></data>
+  <data name="RouteReason_ProxyBusy" xml:space="preserve"><value>Proxy SNI đang quá tải</value></data>
+  <data name="RouteReason_NeedsSniProxy" xml:space="preserve"><value>mạng lọc SNI, cần bật thêm Proxy SNI</value></data>
+  <data name="StillStuckTitle" xml:space="preserve"><value>Thử lần lượt:</value></data>
+  <data name="StillStuckQuitSteam" xml:space="preserve"><value>Thoát hẳn Steam (chuột phải icon Steam ở khay hệ thống → Exit) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>
+  <data name="StillStuckQuitSteam_Mac" xml:space="preserve"><value>Thoát hẳn Steam (menu Steam → Quit Steam, hoặc ⌘Q) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>
+  <data name="StillStuckEnableBoth" xml:space="preserve"><value>Bật cả Định tuyến DNS và Proxy SNI: Steam có thể bị chặn ở chỗ Kiểm tra không đo (máy chủ CM, IPv6).</value></data>
+  <data name="StillStuckEnableBothButton" xml:space="preserve"><value>Bật cả hai</value></data>
+  <data name="StillStuckTune" xml:space="preserve"><value>Tìm cấu hình hợp với mạng này (máy DoH và cách cắt gói).</value></data>
+  <data name="StillStuckDiagnostics" xml:space="preserve"><value>Vẫn kẹt: tạo báo cáo chẩn đoán rồi gửi kèm khi hỏi hỗ trợ.</value></data>
+  <data name="OpenHostsFolder" xml:space="preserve"><value>Mở thư mục hosts</value></data>
+  <data name="HostsOverridesFormat" xml:space="preserve"><value>File hosts có {0} dòng đè tên miền đang định tuyến ({1}): các tên này không đi qua LunaDNS. LunaDNS không sửa file hosts; nếu không cần các dòng này, mở thư mục hosts và tự xoá.</value></data>
 </root>

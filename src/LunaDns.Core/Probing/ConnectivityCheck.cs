@@ -16,7 +16,7 @@ public sealed record ConnectivityProbe(Uri Uri, int ExpectedStatus, string? Expe
 /// Không điểm nào đúng mà có điểm trả lời (chuyển hướng, nội dung lạ) là <see cref="ConnectivityState.Portal"/>; không điểm nào nối được là
 /// <see cref="ConnectivityState.Offline"/>. Handler phải tắt tự chuyển hướng: chuyển hướng chính là dấu hiệu của portal.
 /// </summary>
-public sealed partial class ConnectivityCheck
+public sealed partial class ConnectivityCheck : IConnectivityCheck
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
     /// <summary>Hạn nối một địa chỉ, trong tổng <see cref="DefaultTimeout"/>: một IPv6 chết không ăn hết thời gian của điểm.</summary>

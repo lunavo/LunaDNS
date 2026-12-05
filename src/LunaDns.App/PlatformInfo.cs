@@ -1,3 +1,4 @@
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Platform;
 
 namespace LunaDns.App;
@@ -30,4 +31,10 @@ internal static partial class PlatformInfo
 
     /// <summary>Nhận diện mạng đang dùng (MAC gateway) cho hồ sơ theo mạng.</summary>
     public static partial INetworkIdentity CreateNetworkIdentity();
+
+    /// <summary>Thư mục chứa file hosts, cho nút "Mở thư mục hosts" (K5).</summary>
+    public static partial string HostsFolder();
+
+    /// <summary>Đọc dòng hosts lạ cho K5 (chỉ đọc).</summary>
+    public static partial IHostsOverrideReader CreateHostsOverrideReader();
 }
