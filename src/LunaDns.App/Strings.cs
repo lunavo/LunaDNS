@@ -115,6 +115,7 @@ internal static class Strings
     public static string UninstallHint => Get(nameof(UninstallHint));
     public static string UninstallConfirmTitle => Get(nameof(UninstallConfirmTitle));
     public static string UninstallConfirmMessage => Get(nameof(UninstallConfirmMessage));
+    public static string UninstallFailedFormat => Get(nameof(UninstallFailedFormat));
     public static string DiagnosticsRunning => Get(nameof(DiagnosticsRunning));
     public static string ReportSavedFormat => Get(nameof(ReportSavedFormat));
     public static string ReportFailedFormat => Get(nameof(ReportFailedFormat));

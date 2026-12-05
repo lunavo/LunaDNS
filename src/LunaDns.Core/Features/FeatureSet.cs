@@ -172,6 +172,26 @@ public sealed partial class FeatureSet : IAsyncDisposable
     }
 
     /// <summary>Tắt một tính năng. Hoàn tác lỗi thì dịch vụ vẫn chạy (mạng không hỏng) và mục Journal được giữ (KH5 quyết định 6).</summary>
+    /// <summary>
+    /// Chạy <paramref name="action"/> dưới khoá của FeatureSet, chỉ khi <paramref name="feature"/> đang bật, để không đua với
+    /// Enable/Disable (macOS E3: thêm dịch vụ mạng mới vào PAC). false nếu tính năng không chạy.
+    /// </summary>
+    public async Task<bool> RunIfEnabledAsync(Feature feature, Action<SystemChanges, IRunningService> action, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_running.TryGetValue(feature, out var running)) return false;
+            action(_changes, running.Service);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<FeatureResult> DisableAsync(Feature feature)
     {
         await _gate.WaitAsync().ConfigureAwait(false);

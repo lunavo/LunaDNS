@@ -107,6 +107,32 @@ public class NetworkSetupAutoProxyTests
         Assert.Equal(ConfiguratorError.AccessDenied, ex.Error);
     }
 
+    [Theory]
+    [InlineData(14, "** Error: Command requires admin privileges.", true)]
+    [InlineData(4, "** Error: You must be root to run this", true)]
+    [InlineData(4, "** Error: Rootless Wi-Fi is not a recognized network service.", false)]
+    [InlineData(1, "** Error: The parameters were not valid for service Rootless.", false)]
+    [InlineData(4, "", false)]
+    public void Only_permission_shaped_failures_are_access_denied(int exitCode, string output, bool denied) =>
+        Assert.Equal(denied, NetworkSetupAutoProxy.IsAccessDenied(exitCode, output));
+
+    [Fact]
+    public void Service_named_rootless_is_a_plain_failure_not_access_denied()
+    {
+        var failing = new NetworkSetupAutoProxy(new RootlessRunner());
+
+        var ex = Assert.Throws<ConfiguratorException>(() => failing.Plan(Pac, allowOverride: false));
+
+        Assert.Equal(ConfiguratorError.Other, ex.Error);
+        Assert.Contains("Rootless", ex.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class RootlessRunner : Processes.IProcessRunner
+    {
+        public Processes.ProcessResult Run(string fileName, IReadOnlyList<string> arguments) =>
+            new(4, "** Error: Rootless Wi-Fi is not a recognized network service.");
+    }
+
     private sealed class FailingRunner : Processes.IProcessRunner
     {
         public Processes.ProcessResult Run(string fileName, IReadOnlyList<string> arguments) =>

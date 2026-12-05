@@ -13,7 +13,22 @@ internal static partial class Program
     {
         CommandKind.Gui => RunMacGui(paths, args),
         CommandKind.Report => RunReport(paths, () => CreateMacDiagnostics(null)),
-        _ => 2,
+        var other => RejectFlag(other),
+    };
+
+    /// <summary>E6: cờ của Windows (hoặc cờ lạ) trên app macOS: in lý do và cách làm đúng thay vì thoát im lặng.</summary>
+    private static int RejectFlag(CommandKind kind)
+    {
+        Console.Error.WriteLine(FlagMessage(kind));
+        return 2;
+    }
+
+    internal static string FlagMessage(CommandKind kind) => kind switch
+    {
+        CommandKind.Cleanup => "--cleanup chỉ dành cho Windows. Trên macOS dùng: sudo lunadns cleanup",
+        CommandKind.InstallSystem => "--install-system chỉ dành cho Windows. Trên macOS cài dịch vụ nền bằng: sudo lunadns install",
+        CommandKind.Uninstall => "--uninstall chỉ dành cho Windows. Trên macOS gỡ bằng: sudo lunadns uninstall",
+        _ => "Tuỳ chọn không hiểu. LunaDNS trên macOS chỉ nhận --report; các lệnh khác dùng 'lunadns --help'.",
     };
 
     private static int RunMacGui(AppPaths paths, string[] args)

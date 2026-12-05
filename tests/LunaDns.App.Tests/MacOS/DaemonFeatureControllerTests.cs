@@ -760,6 +760,54 @@ public sealed class DaemonFeatureControllerTests
         Assert.Single(raised);
     }
 
+    [Fact]
+    public async Task Advanced_change_through_app_services_sends_exact_set_tuning_and_copies_it_locally()
+    {
+        using var app = new TestApp();
+        await using var services = new AppServices(app.Paths, _ => Create(), NullLoggerFactory.Instance);
+        var candidate = new TuneCandidate(new HelloSplit(SplitMode.MidSni, true), 7);
+
+        var result = await services.ApplyTuningAsync(DohProvider.Quad9, candidate);
+
+        Assert.True(result.Success);
+        var sent = _daemon.Requests.Single(r => r.Command == DaemonProtocol.SetTuning);
+        Assert.Equal(new DaemonTuning(DohProvider.Quad9, SplitMode.MidSni, true, 7), sent.Tuning);
+        Assert.Equal(DohProvider.Quad9, services.Settings.EffectiveDoh());
+        Assert.Equal(candidate, services.Settings.CurrentCandidate());
+    }
+
+    [Fact]
+    public async Task Daemon_rejecting_set_tuning_leaves_app_settings_unchanged()
+    {
+        using var app = new TestApp();
+        await using var services = new AppServices(app.Paths, _ => Create(), NullLoggerFactory.Instance);
+        var before = services.Settings.CurrentCandidate();
+        _daemon.Reply = r => r.Command == DaemonProtocol.SetTuning ? new DaemonResponse(false, "Độ trễ phải trong 0–20 ms.") : null;
+
+        var result = await services.ApplyTuningAsync(DohProvider.Google, new TuneCandidate(new HelloSplit(SplitMode.MidSni, true), 20));
+
+        Assert.False(result.Success);
+        Assert.Equal(before, services.Settings.CurrentCandidate());
+    }
+
+    [Fact]
+    public void Tuning_is_pushed_to_a_running_daemon_even_when_both_features_are_off()
+    {
+        var off = new FeatureStatus(false, false, false, null, 0);
+        var on = new FeatureStatus(true, true, false, null, 0);
+
+        Assert.True(LunaDns.App.ViewModels.MainViewModel.ShouldApplyTuning(ControllerAvailability.DaemonRunning, off));
+        Assert.False(LunaDns.App.ViewModels.MainViewModel.ShouldApplyTuning(ControllerAvailability.DaemonNotResponding, on));
+        Assert.False(LunaDns.App.ViewModels.MainViewModel.ShouldApplyTuning(ControllerAvailability.DaemonNotInstalled, off));
+    }
+
+    [Fact]
+    public void Windows_style_local_controller_only_applies_while_a_feature_is_on()
+    {
+        Assert.False(LunaDns.App.ViewModels.MainViewModel.ShouldApplyTuning(ControllerAvailability.Local, new FeatureStatus(false, false, false, null, 0)));
+        Assert.True(LunaDns.App.ViewModels.MainViewModel.ShouldApplyTuning(ControllerAvailability.Local, new FeatureStatus(true, false, false, null, 0)));
+    }
+
     private sealed class FakeDaemon : IDaemonTransport
     {
         public bool Down { get; set; }

@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 using LunaDns.Core.Domains;
@@ -132,6 +133,65 @@ public sealed class MaintenanceTests
 
         Assert.False(await Create().UninstallAsync(Uninstaller));
         Assert.Empty(_shell.Processes);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_success_asks_the_caller_to_quit()
+    {
+        _prompts.Answer = true;
+
+        Assert.True(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(true, false, ""))));
+        Assert.Empty(_prompts.InformMessages);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_success_removes_the_login_item()
+    {
+        _prompts.Answer = true;
+
+        Assert.True(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(true, false, ""))));
+        Assert.Contains("Disable", _autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_failure_keeps_the_login_item()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, false, "boom"))));
+        Assert.DoesNotContain("Disable", _autostart.Calls);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_declined_never_runs()
+    {
+        _prompts.Answer = false;
+        var ran = false;
+
+        Assert.False(await Create().UninstallServiceAsync(() =>
+        {
+            ran = true;
+            return Task.FromResult(new ServiceInstallResult(true, false, ""));
+        }));
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_cancelled_password_is_silent_and_keeps_app_open()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, true, "(-128)"))));
+        Assert.Empty(_prompts.InformMessages);
+    }
+
+    [Fact]
+    public async Task Service_uninstall_failure_is_reported_and_keeps_app_open()
+    {
+        _prompts.Answer = true;
+
+        Assert.False(await Create().UninstallServiceAsync(() => Task.FromResult(new ServiceInstallResult(false, false, "boom"))));
+        Assert.Contains("boom", _prompts.InformMessages.Single());
     }
 
     private sealed class FakePrompts : IUserPrompts

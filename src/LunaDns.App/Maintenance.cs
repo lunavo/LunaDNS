@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 
@@ -49,15 +50,41 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
     public async Task<bool> UninstallAsync(string uninstallerPath)
     {
         if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
+        // Không chặn việc gỡ: trình gỡ gọi --uninstall, lệnh đó xoá task lần nữa.
+        DisableAutostart();
+        shell.StartProcess(uninstallerPath);
+        return true;
+    }
+
+    /// <summary>
+    /// macOS: gỡ dịch vụ nền và dữ liệu qua <paramref name="uninstall"/> (osascript, hỏi mật khẩu). true khi đã gỡ: bên gọi thoát app.
+    /// Người dùng huỷ hộp mật khẩu thì im lặng; lỗi khác thì báo và giữ app mở.
+    /// </summary>
+    public async Task<bool> UninstallServiceAsync(Func<Task<ServiceInstallResult>> uninstall)
+    {
+        ArgumentNullException.ThrowIfNull(uninstall);
+        if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
+        var result = await uninstall().ConfigureAwait(true);
+        if (result.Success)
+        {
+            DisableAutostart();
+            return true;
+        }
+        if (!result.Cancelled)
+            await prompts.InformAsync(Strings.UninstallConfirmTitle, Strings.Format(nameof(Strings.UninstallFailedFormat), result.Output)).ConfigureAwait(true);
+        return false;
+    }
+
+    /// <summary>Xoá mục tự chạy khi đăng nhập (task Windows / LaunchAgent macOS); lỗi không chặn việc gỡ.</summary>
+    private void DisableAutostart()
+    {
         try
         {
             autostart?.Disable();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            // Không chặn việc gỡ: trình gỡ gọi --uninstall, lệnh đó xoá task lần nữa.
+            // Bỏ qua: Windows --uninstall xoá lại; macOS LaunchAgent trỏ tới app đã gỡ thì launchd chỉ báo lỗi, không chạy gì.
         }
-        shell.StartProcess(uninstallerPath);
-        return true;
     }
 }

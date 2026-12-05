@@ -18,6 +18,10 @@ internal static partial class PlatformInfo
         return new WindowsAutostart(new SchtasksAutostartTaskStore(paths.DataDirectory), Environment.ProcessPath ?? string.Empty);
     }
 
+    public static partial bool SupportsCustomDoh() => true;
+
+    public static partial Func<Task<Features.ServiceInstallResult>>? ServiceUninstaller() => null;
+
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {
         ArgumentNullException.ThrowIfNull(services);

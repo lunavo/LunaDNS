@@ -94,7 +94,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }));
         _quit = quit;
         Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
-        _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, AnyFeatureOn, ApplyTuningLiveAsync);
+        _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, ShouldApplyTuning, ApplyTuningLiveAsync);
         _logger = services.LoggerFactory.CreateLogger<MainViewModel>();
         // KH6 U0: PUBG ra khỏi v1, giao diện chỉ còn hai công tắc.
         Features =
@@ -321,8 +321,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     /// <summary>Thứ tự mục trong combobox "Máy chủ DoH" (D2).</summary>
-    private static readonly DohProvider[] DohOrder =
-        [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard, DohProvider.Custom];
+    private static readonly DohProvider[] DohOrder = PlatformInfo.SupportsCustomDoh()
+        ? [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard, DohProvider.Custom]
+        : [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard];
 
     private static readonly TimeSpan DohMeasureTimeout = TimeSpan.FromSeconds(30);
 
@@ -1233,8 +1234,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     private async Task UninstallAppAsync()
     {
-        var uninstaller = Path.Combine(AppContext.BaseDirectory, "unins000.exe");
-        if (await _maintenance.UninstallAsync(uninstaller).ConfigureAwait(true)) await _quit().ConfigureAwait(true);
+        var service = PlatformInfo.ServiceUninstaller();
+        var done = service is null
+            ? await _maintenance.UninstallAsync(Path.Combine(AppContext.BaseDirectory, "unins000.exe")).ConfigureAwait(true)
+            : await _maintenance.UninstallServiceAsync(service).ConfigureAwait(true);
+        if (done) await _quit().ConfigureAwait(true);
     }
 
     private Task DismissMessageAsync()
@@ -1318,11 +1322,14 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private static string TuningSignature(AppSettings s) =>
         $"{s.EffectiveDoh()}|{s.CurrentCandidate()}|{string.Join(',', s.DohServers().Select(d => $"{d.Endpoint}={string.Join('/', d.BootstrapAddresses)}"))}";
 
-    private bool AnyFeatureOn()
-    {
-        var status = _services.Features.Status;
-        return status.DnsRouting || status.SniProxy;
-    }
+    private bool ShouldApplyTuning() => ShouldApplyTuning(_services.Features.Availability, _services.Features.Status);
+
+    /// <summary>
+    /// Windows: tính năng tắt thì chỉ lưu, lần bật sau FeatureSet đọc settings. macOS: dịch vụ nền giữ settings riêng nên
+    /// phải gửi set-tuning ngay khi nó đang chạy, kể cả lúc cả hai tính năng tắt.
+    /// </summary>
+    internal static bool ShouldApplyTuning(ControllerAvailability availability, FeatureStatus status) =>
+        availability == ControllerAvailability.Local ? status.DnsRouting || status.SniProxy : availability == ControllerAvailability.DaemonRunning;
 
     /// <summary>D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Lỗi áp thì báo, settings vẫn đã lưu.</summary>
     private async Task ApplyTuningLiveAsync(CancellationToken cancellationToken)

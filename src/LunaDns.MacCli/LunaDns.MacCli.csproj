@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LunaDns.MacCli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\LunaDns.Core\LunaDns.Core.csproj" />
     <ProjectReference Include="..\LunaDns.Platform.MacOS\LunaDns.Platform.MacOS.csproj" />
   </ItemGroup>
