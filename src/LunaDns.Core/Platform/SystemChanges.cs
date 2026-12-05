@@ -26,6 +26,17 @@ public sealed class SystemChanges(ChangeJournal journal, INetworkConfigurator co
         return snapshot;
     }
 
+    /// <summary>
+    /// Dịch vụ mạng mới xuất hiện khi auto-proxy đang bật (macOS, E3): ghi thêm một mục journal cho riêng chúng rồi mới áp,
+    /// để hoàn tác trả đúng trạng thái cũ của từng dịch vụ như mục gốc.
+    /// </summary>
+    public void AddAutoProxyServices(string feature, AutoProxySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        journal.Record(feature, ChangeOps.AutoProxy, snapshot, SnapshotJsonContext.Default.AutoProxySnapshot);
+        configurator.ApplyAutoProxy(snapshot);
+    }
+
     public HostsSnapshot AddHostsEntries(string feature, IReadOnlyList<HostsEntry> entries)
     {
         var snapshot = configurator.PlanHostsEntries(entries);

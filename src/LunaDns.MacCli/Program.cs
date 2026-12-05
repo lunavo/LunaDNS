@@ -8,6 +8,7 @@ using LunaDns.MacCli;
 using LunaDns.Platform.MacOS;
 using LunaDns.Platform.MacOS.Daemon;
 using LunaDns.Platform.MacOS.Processes;
+using LunaDns.Platform.MacOS.Proxy;
 using Microsoft.Extensions.Logging;
 
 // CLI macOS. Hai cách chạy:
@@ -274,9 +275,13 @@ static async Task<int> DaemonAsync(string version)
         Console.WriteLine($"LunaDNS {version}: dịch vụ nền nghe {DaemonProtocol.SocketPath}.");
         using var stopResume = new CancellationTokenSource();
         var resume = ResumeAsync(engine, stopResume.Token);
+        // E3: service mạng cắm thêm khi Proxy SNI đang bật cũng phải đi qua PAC.
+        var serviceWatch = new AutoProxyServiceWatcher(engine.Features, engine.Configurator.Proxy, engine.Loggers.CreateLogger<AutoProxyServiceWatcher>())
+            .RunAsync(stopResume.Token);
         await Task.WhenAny(stopped, server.Completion);
         await stopResume.CancelAsync();
         await resume;
+        await serviceWatch;
     }
     var final = await engine.Features.ShutdownAsync();
     PrintRollback(final);
