@@ -8,8 +8,15 @@ namespace LunaDns.MacCli;
 /// Cài/gỡ launchd daemon, tương đương --install-system/--uninstall + tác vụ SYSTEM của Windows (spec 4.7).
 /// Bản chạy được chép vào thư mục chỉ root ghi được, nên user thường không tráo được chương trình mà root sẽ chạy.
 /// </summary>
-internal sealed class Installer(IProcessRunner runner, Action<string> say)
+internal sealed class Installer(IProcessRunner runner, Action<string> say, Action<TimeSpan>? sleep = null)
 {
+    /// <summary>ExitTimeOut của plist: launchd cho daemon chừng ấy giây để tự hoàn tác sau SIGTERM rồi mới SIGKILL.</summary>
+    public const int ExitTimeOutSeconds = 20;
+
+    private static readonly TimeSpan BootoutPoll = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Chờ daemon cũ thoát hẳn trước khi đổi thư mục cài: hết ExitTimeOut cộng 5 giây dự phòng.</summary>
+    private static readonly TimeSpan BootoutWait = TimeSpan.FromSeconds(ExitTimeOutSeconds + 5);
     public const string InstallDir = "/Library/PrivilegedHelperTools/" + DaemonProtocol.Label;
     public const string PlistPath = "/Library/LaunchDaemons/" + DaemonProtocol.Label + ".plist";
     public const string CommandLink = "/usr/local/bin/lunadns";
@@ -95,10 +102,11 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
     private void Bootout()
     {
         var result = runner.Run(Launchctl, ["bootout", "system/" + DaemonProtocol.Label]);
-        // Mã khác 0 khi daemon chưa nạp: bình thường. Chờ tiến trình cũ nhả khoá (đã hoàn tác xong).
+        // Mã khác 0 khi daemon chưa nạp: bình thường. Chờ tiến trình cũ nhả khoá (đã hoàn tác xong), tối đa hết ExitTimeOut.
         if (result.ExitCode == 0)
         {
-            for (var i = 0; i < 40 && IsLoaded(); i++) Thread.Sleep(250);
+            var wait = sleep ?? Thread.Sleep;
+            for (var waited = TimeSpan.Zero; waited < BootoutWait && IsLoaded(); waited += BootoutPoll) wait(BootoutPoll);
         }
     }
 
@@ -194,7 +202,7 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say)
               <array><string>{exe}</string><string>daemon</string></array>
               <key>RunAtLoad</key><true/>
               <key>KeepAlive</key><true/>
-              <key>ExitTimeOut</key><integer>20</integer>
+              <key>ExitTimeOut</key><integer>{ExitTimeOutSeconds}</integer>
               <key>StandardOutPath</key><string>{log}</string>
               <key>StandardErrorPath</key><string>{log}</string>
             </dict>
