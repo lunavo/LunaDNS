@@ -97,7 +97,7 @@ The **Gỡ & dọn** zone has a **Mạng đã lưu** (Saved networks) list: each
 
 ### Start at sign-in
 
-The **Tự chạy khi đăng nhập** box in the **Gỡ & dọn** zone is off by default. When on, LunaDNS opens to the tray each time you sign in (see [System tray](02-running-as-admin.md#system-tray)). The box reads its state from the system and does not store its own: on Windows it is the `\LunaDNS\Autostart` task; on macOS it is the file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, created with user rights and no admin password. Turning the box off deletes that task/file; `--uninstall` and the **Gỡ khỏi máy** button delete it too.
+The **Tự chạy khi đăng nhập** box in the **Gỡ & dọn** zone is off by default. When on, LunaDNS opens to the tray each time you sign in (see [System tray](02-running-as-admin.md#system-tray)). The box reads its state from the system and does not store its own: on Windows it is the per-user `\LunaDNS\Autostart-<SID>` task; on macOS it is the file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, created with user rights and no admin password. Turning the box off deletes that task/file; `--uninstall` (the Windows uninstaller) and the **Gỡ khỏi máy** button on macOS delete it too. If the app has moved, the box reports the old path and offers a **Sửa đường dẫn** (Fix path) button. On macOS, LunaDNS.app must be in the Applications folder before the box can be turned on.
 ## PUBG mode: not supported
 
 LunaDNS currently **does not support PUBG**; the interface has no switch or check box for PUBG. If the hosts file still has `# LunaDNS` lines from an old test build, "Tắt hết & khôi phục" (Turn all off & restore) or `--cleanup` will undo them.

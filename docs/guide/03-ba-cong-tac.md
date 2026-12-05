@@ -97,7 +97,7 @@ Khu **Gỡ & dọn** có danh sách **Mạng đã lưu**: mỗi dòng là tên m
 
 ### Tự chạy khi đăng nhập
 
-Ô **Tự chạy khi đăng nhập** ở khu **Gỡ & dọn**, mặc định tắt. Bật thì LunaDNS mở xuống khay mỗi lần bạn đăng nhập (xem [Khay hệ thống](02-chay-va-quyen-admin.md#khay-hệ-thống)). Trạng thái ô lấy từ hệ thống, không lưu riêng: Windows là tác vụ `\LunaDNS\Autostart`; macOS là file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, tạo bằng quyền người dùng, không cần mật khẩu admin. Tắt ô thì xoá tác vụ/file đó; `--uninstall` và nút **Gỡ khỏi máy** cũng xoá.
+Ô **Tự chạy khi đăng nhập** ở khu **Gỡ & dọn**, mặc định tắt. Bật thì LunaDNS mở xuống khay mỗi lần bạn đăng nhập (xem [Khay hệ thống](02-chay-va-quyen-admin.md#khay-hệ-thống)). Trạng thái ô lấy từ hệ thống, không lưu riêng: Windows là tác vụ `\LunaDNS\Autostart-<SID>` riêng cho từng người dùng; macOS là file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, tạo bằng quyền người dùng, không cần mật khẩu admin. Tắt ô thì xoá tác vụ/file đó; `--uninstall` (trình gỡ Windows) và nút **Gỡ khỏi máy** trên macOS cũng xoá. Nếu app đã bị chuyển chỗ, ô báo đường dẫn cũ và có nút **Sửa đường dẫn**. Trên macOS phải đặt LunaDNS.app trong thư mục Applications thì mới bật được.
 ## Chế độ PUBG: chưa hỗ trợ
 
 LunaDNS hiện **không hỗ trợ PUBG**; giao diện không có công tắc hay ô kiểm tra nào cho PUBG. Nếu file hosts còn dòng `# LunaDNS` từ bản thử nghiệm cũ, "Tắt hết & khôi phục" hoặc `--cleanup` sẽ hoàn tác.
