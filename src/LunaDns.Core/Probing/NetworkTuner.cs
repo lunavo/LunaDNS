@@ -72,7 +72,7 @@ public sealed partial class NetworkTuner
                 [.. probe.Where(r => optional.Contains(r.Host)).Select(r => r.Host)]);
 
         var candidates = TuneCandidates.Ordered(current);
-        IReadOnlyList<string> fewest = [.. critical.Select(r => r.Host)];
+        List<string> fewest = [.. critical.Select(r => r.Host)];
         for (var i = 0; i < candidates.Count; i++)
         {
             var candidate = candidates[i];
