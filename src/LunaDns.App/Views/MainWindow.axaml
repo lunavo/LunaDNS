@@ -87,7 +87,7 @@
       </Border>
 
       <!-- U1 (spec 2026-11-22): tính năng lần trước để bật mà đang tắt, kèm nút Bật lại -->
-      <Border Classes="banner warning" IsVisible="{Binding ShowResumeNotice}">
+      <Border Classes="banner warning" IsVisible="{Binding ShowResumeBanner}">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="10">
             <TextBlock Text="{Binding ResumeNoticeText}" TextWrapping="Wrap" />
@@ -105,7 +105,7 @@
       </Border>
 
       <!-- Hồ sơ theo mạng (spec 2026-11-28): mạng mới mà Kiểm tra ngầm thấy Steam bị chặn -->
-      <Border Classes="banner warning" IsVisible="{Binding ShowNetworkBlocked}">
+      <Border Classes="banner warning" IsVisible="{Binding ShowNetworkBlockedBanner}">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="10">
             <TextBlock Text="{x:Static app:Strings.NetworkBlockedBanner}" TextWrapping="Wrap" />
@@ -123,7 +123,7 @@
       </Border>
 
       <!-- Thanh thông báo theo mức, ngay dưới header (U7) -->
-      <Border Classes="banner" IsVisible="{Binding HasMessage}"
+      <Border Classes="banner" IsVisible="{Binding ShowMessageBanner}"
               Classes.good="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsGood}}"
               Classes.warning="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsWarning}}"
               Classes.error="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsError}}">
@@ -148,7 +148,7 @@
       </Border>
 
       <!-- Có bản mới: tự kiểm khi mở app hoặc nút Kiểm tra cập nhật (spec 2026-11-15) -->
-      <Border Classes="banner" IsVisible="{Binding UpdateBanner.IsVisible}">
+      <Border Classes="banner" IsVisible="{Binding ShowUpdateBanner}">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
           <PathIcon Classes="tone info" VerticalAlignment="Center" Margin="0,0,8,0" />
           <TextBlock Grid.Column="1" Text="{Binding UpdateBanner.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -170,6 +170,21 @@
           </Button>
         </Grid>
       </Border>
+
+      <!-- K3 (spec 2026-12-05): mỗi lúc một banner, phần còn lại gộp ở đây; bấm một dòng để đưa nó lên khe hiển thị -->
+      <StackPanel Spacing="6" IsVisible="{Binding HasOverflow}">
+        <Button Classes="link" Padding="6,2" Background="Transparent" HorizontalAlignment="Left"
+                Command="{Binding ToggleOverflowCommand}" Content="{Binding OverflowText}" />
+        <ItemsControl ItemsSource="{Binding OverflowItems}" IsVisible="{Binding IsOverflowOpen}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Command="{Binding ShowCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
 
       <!-- Bốn khu theo việc người dùng muốn làm (spec D5): Kiểm tra → Trạng thái → Cập nhật → Gỡ & dọn -->
 

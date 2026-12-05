@@ -183,6 +183,7 @@ internal static class Strings
     public static string ServiceCliMissing => Get(nameof(ServiceCliMissing));
     public static string DaemonNeedsUpdate => Get(nameof(DaemonNeedsUpdate));
     public static string OpenLogFolderButton => Get(nameof(OpenLogFolderButton));
+    public static string BannerOverflowFormat => Get(nameof(BannerOverflowFormat));
     public static string RevealReport => Get(nameof(RevealReport));
     public static string OpenFolderFailedFormat => Get(nameof(OpenFolderFailedFormat));
     public static string ServiceLogOutdated => Get(nameof(ServiceLogOutdated));

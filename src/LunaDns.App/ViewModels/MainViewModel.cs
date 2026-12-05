@@ -91,7 +91,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _shell = shell;
         _maintenance = new Maintenance(prompts, shell, autostart);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
-            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }));
+            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners);
+        Banners.Changed += (_, _) => RaiseBannerProperties();
         _quit = quit;
         Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
         _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, ShouldApplyTuning, ApplyTuningLiveAsync);
@@ -224,6 +225,66 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     public bool AutoResume => _services.Features.Resume?.Enabled ?? true;
 
     public UpdateBannerViewModel UpdateBanner { get; }
+
+    /// <summary>K3: mỗi lúc một banner; còn lại gộp thành "+N thông báo".</summary>
+    internal BannerQueue Banners { get; } = new();
+
+    public bool ShowResumeBanner => ShowResumeNotice && Banners.IsShown(BannerKind.Resume);
+
+    public bool ShowNetworkBlockedBanner => ShowNetworkBlocked && Banners.IsShown(BannerKind.NetworkBlocked);
+
+    public bool ShowUpdateBanner => UpdateBanner.IsVisible && Banners.IsShown(BannerKind.Update);
+
+    /// <summary>Thanh thông báo chung (lỗi, báo cáo chẩn đoán, thông tin): chỉ hiện khi đang ở khe hiển thị hoặc là báo cáo (ghim).</summary>
+    public bool ShowMessageBanner => HasMessage && Banners.IsShown(MessageKind);
+
+    public bool HasOverflow => Banners.OverflowCount > 0;
+
+    public string OverflowText => Strings.Format(nameof(Strings.BannerOverflowFormat), Banners.OverflowCount);
+
+    public bool IsOverflowOpen
+    {
+        get => _overflowOpen && HasOverflow;
+        set
+        {
+            if (_overflowOpen == value) return;
+            _overflowOpen = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public ObservableCollection<BannerOverflowItemViewModel> OverflowItems { get; } = [];
+
+    public AsyncCommand ToggleOverflowCommand => _toggleOverflow ??= new AsyncCommand(() =>
+    {
+        IsOverflowOpen = !IsOverflowOpen;
+        return Task.CompletedTask;
+    }, OnError);
+
+    private AsyncCommand? _toggleOverflow;
+    private bool _overflowOpen;
+
+    private BannerKind MessageKind => _revealPath is not null ? BannerKind.Report : _messageTone == Tone.Error ? BannerKind.Error : BannerKind.Info;
+
+    private void PromoteBanner(BannerKind kind)
+    {
+        IsOverflowOpen = false;
+        Banners.Promote(kind);
+    }
+
+    private void RaiseBannerProperties()
+    {
+        OverflowItems.Clear();
+        foreach (var entry in Banners.Overflow) OverflowItems.Add(new BannerOverflowItemViewModel(entry, PromoteBanner, OnError));
+        if (!HasOverflow) _overflowOpen = false;
+        OnPropertyChanged(nameof(ShowResumeBanner));
+        OnPropertyChanged(nameof(ShowNetworkBlockedBanner));
+        OnPropertyChanged(nameof(ShowUpdateBanner));
+        OnPropertyChanged(nameof(ShowMessageBanner));
+        OnPropertyChanged(nameof(HasOverflow));
+        OnPropertyChanged(nameof(OverflowText));
+        OnPropertyChanged(nameof(IsOverflowOpen));
+    }
 
     /// <summary>F1 (spec 2026-11-29): công tắc "Tự chạy khi đăng nhập" ở khu Gỡ &amp; dọn.</summary>
     public AutostartViewModel Autostart { get; }
@@ -648,6 +709,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(NetworkLine));
         OnPropertyChanged(nameof(ShowNetworkLine));
         OnPropertyChanged(nameof(ShowNetworkBlocked));
+        Banners.Set(BannerKind.NetworkBlocked, ShowNetworkBlocked ? Strings.NetworkBlockedBanner : null);
         OnPropertyChanged(nameof(CanForgetNetwork));
     }
 
@@ -1025,10 +1087,16 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         if (_daemonNeedsUpdate == value) return;
         _daemonNeedsUpdate = value;
+        RaiseServiceSetup();
+    }
+
+    private void RaiseServiceSetup()
+    {
         OnPropertyChanged(nameof(ShowServiceSetup));
         OnPropertyChanged(nameof(ServiceSetupText));
         OnPropertyChanged(nameof(ShowInstallServiceButton));
         OnPropertyChanged(nameof(InstallServiceText));
+        Banners.Set(BannerKind.Service, ServiceSetup?.Text);
     }
 
     private async Task LoadDomainsSafeAsync()
@@ -1212,6 +1280,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             _resumeNotice = notice;
             OnPropertyChanged(nameof(ShowResumeNotice));
             OnPropertyChanged(nameof(ResumeNoticeText));
+            Banners.Set(BannerKind.Resume, notice?.Text);
         }
         var autoResume = (ShowAutoResume, AutoResume);
         if (autoResume != _autoResumeShown)
@@ -1294,11 +1363,16 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         _message = text;
         _revealPath = text.Length == 0 ? null : reveal;
+        Banners.Clear(BannerKind.Error);
+        Banners.Clear(BannerKind.Info);
+        Banners.Clear(BannerKind.Report);
         OnPropertyChanged(nameof(CanRevealReport));
         _messageTone = text.Length == 0 ? Tone.Neutral : tone;
         OnPropertyChanged(nameof(Message));
         OnPropertyChanged(nameof(MessageTone));
         OnPropertyChanged(nameof(HasMessage));
+        Banners.Set(MessageKind, text);
+        RaiseBannerProperties();
         UpdateOverall();
     }
 
@@ -1389,10 +1463,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var outdated = _services.Features.ServiceOutdated;
         if (_shown.Availability != availability || _shown.Outdated != outdated || _shown == default)
         {
-            OnPropertyChanged(nameof(ShowServiceSetup));
-            OnPropertyChanged(nameof(ServiceSetupText));
-            OnPropertyChanged(nameof(ShowInstallServiceButton));
-            OnPropertyChanged(nameof(InstallServiceText));
+            RaiseServiceSetup();
         }
         _shown = (status.DnsRouting, status.SniProxy, availability, outdated);
         UpdateOverall(status);
