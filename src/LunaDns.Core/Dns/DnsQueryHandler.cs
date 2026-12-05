@@ -57,10 +57,10 @@ public sealed partial class DnsQueryHandler
         if (!_cache.TryGet(query.Question, query.Id, out var response))
         {
             byte[] fresh;
-            var upstream = _upstream;
             try
             {
-                fresh = await _inFlight.RunAsync(query.Question, () => upstream.QueryAsync(packet, CancellationToken.None), cancellationToken)
+                fresh = await _inFlight.RunAsync(query.Question,
+                        () => TrackedUpstream.QueryCurrentAsync(() => _upstream, packet, CancellationToken.None), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

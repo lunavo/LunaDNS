@@ -20,6 +20,119 @@ public sealed class UpstreamSwapTests
         }
     }
 
+    /// <summary>Như DohClient: hỏi sau khi Dispose thì ném ObjectDisposedException.</summary>
+    private sealed class DisposableUpstream : IDnsUpstream
+    {
+        private volatile bool _disposed;
+
+        public int Calls;
+
+        public void Dispose() => _disposed = true;
+
+        public async Task<byte[]> QueryAsync(ReadOnlyMemory<byte> query, CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Interlocked.Increment(ref Calls);
+            await Task.Yield();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Assert.True(DnsWire.TryParseQuery(query.Span, out var parsed));
+            return TestDnsMessage.Response(parsed.Question.Name, 0, 300);
+        }
+    }
+
+    /// <summary>Đổi upstream liên tục như DohSlot.Replace: đổi rồi cho bản cũ nghỉ hưu (dispose khi hết truy vấn bay).</summary>
+    private static Task SwapContinuouslyAsync(Func<IDnsUpstream, IDnsUpstream> swap, TimeSpan duration, CancellationTokenSource done) => Task.Run(async () =>
+    {
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (watch.Elapsed < duration)
+            {
+                var old = (TrackedUpstream)swap(new TrackedUpstream(new DisposableUpstream()));
+                _ = old.RetireAsync(((DisposableUpstream)old.Inner).Dispose, TimeSpan.FromSeconds(5));
+                await Task.Yield();
+            }
+        }
+        finally
+        {
+            done.Cancel();
+        }
+    });
+
+    [Fact]
+    public async Task Handler_never_answers_servfail_while_doh_is_swapped_continuously()
+    {
+        var handler = new DnsQueryHandler(DomainCatalog.All, new TrackedUpstream(new DisposableUpstream()), new DnsCache());
+        using var done = new CancellationTokenSource();
+        var failures = 0;
+        var answered = 0;
+        var swapper = SwapContinuouslyAsync(handler.SwapUpstream, TimeSpan.FromSeconds(1), done);
+        var askers = Enumerable.Range(0, 8).Select(worker => Task.Run(async () =>
+        {
+            for (var n = 0; !done.IsCancellationRequested; n++)
+            {
+                var response = await handler.HandleAsync(TestDnsMessage.Query($"w{worker}-{n}.{Name}"), DnsTransport.Udp, CancellationToken.None);
+                if (DnsWire.ReadRcode(response!) == DnsRcode.NoError) Interlocked.Increment(ref answered);
+                else Interlocked.Increment(ref failures);
+            }
+        }));
+
+        await Task.WhenAll(askers.Append(swapper)).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(answered > 0);
+        Assert.Equal(0, failures);
+    }
+
+    [Fact]
+    public async Task Resolver_never_fails_while_doh_is_swapped_continuously()
+    {
+        var resolver = new DohHostResolver(new TrackedUpstream(new DisposableUpstream()), new DnsCache());
+        using var done = new CancellationTokenSource();
+        var failures = 0;
+        var answered = 0;
+        var swapper = SwapContinuouslyAsync(resolver.SwapUpstream, TimeSpan.FromSeconds(1), done);
+        var askers = Enumerable.Range(0, 8).Select(worker => Task.Run(async () =>
+        {
+            for (var n = 0; !done.IsCancellationRequested; n++)
+            {
+                try
+                {
+                    await resolver.ResolveAsync($"w{worker}-{n}.{Name}", CancellationToken.None);
+                    Interlocked.Increment(ref answered);
+                }
+                catch (Exception)
+                {
+                    Interlocked.Increment(ref failures);
+                }
+            }
+        }));
+
+        await Task.WhenAll(askers.Append(swapper)).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(answered > 0);
+        Assert.Equal(0, failures);
+    }
+
+    [Fact]
+    public async Task Retired_upstream_refuses_new_queries_without_touching_the_inner_client()
+    {
+        var inner = new DisposableUpstream();
+        var tracked = new TrackedUpstream(inner);
+        await tracked.RetireAsync(inner.Dispose, TimeSpan.FromSeconds(5));
+
+        var current = (IDnsUpstream)tracked;
+        var next = new FakeUpstream();
+        var swapped = TrackedUpstream.QueryCurrentAsync(() => current, TestDnsMessage.Query(Name), CancellationToken.None);
+        await Assert.ThrowsAsync<DohException>(() => swapped); // không có bản thay thì báo lỗi DoH, không phải ObjectDisposedException
+        Assert.Equal(0, inner.Calls);
+
+        var reads = 0;
+        var answer = await TrackedUpstream.QueryCurrentAsync(() => reads++ == 0 ? tracked : next, TestDnsMessage.Query(Name),
+            CancellationToken.None);
+        Assert.Equal(DnsRcode.NoError, DnsWire.ReadRcode(answer));
+        Assert.Equal(1, next.Calls);
+    }
+
     [Fact]
     public async Task Handler_sends_next_query_to_new_upstream_and_drops_cache()
     {

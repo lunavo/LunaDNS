@@ -35,8 +35,8 @@ public sealed class DohHostResolver : IHostResolver
         if (_cache is not null && _cache.TryGet(question, 0, out var cached))
             return DnsWire.ReadAddresses(cached);
 
-        var upstream = _upstream;
-        var response = await _inFlight.RunAsync(question, () => upstream.QueryAsync(query, CancellationToken.None), cancellationToken)
+        var response = await _inFlight.RunAsync(question,
+                () => TrackedUpstream.QueryCurrentAsync(() => _upstream, query, CancellationToken.None), cancellationToken)
             .ConfigureAwait(false);
         if (!DnsWire.IsResponseTo(response, question))
             throw new DohException($"Máy chủ DoH trả lời sai câu hỏi cho {question.Name}.");
