@@ -850,7 +850,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (pending.HasFlag(ProbeRemedies.DnsRouting)) failures.Add(Failure(await EnableAsync(Feature.DnsRouting)));
         if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
         ShowFailures(failures);
-        TuneStatus = unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate);
+        TuneStatus = TuneText.WithSkipped(unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate), result.SkippedHosts);
     });
 
     private Task ToggleAsync(FeatureViewModel item) => RunBusyAsync([item], async () =>
