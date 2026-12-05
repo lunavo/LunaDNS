@@ -108,10 +108,28 @@ public sealed class DiagnosticReportTests
         var report = DiagnosticReport.Build(
             Input() with { Settings = DiagnosticSettings.From(settings, new LunaDns.Core.Features.FeatureStatus(false, false, false, null, 0)) }, Redactor);
 
-        Assert.Contains("DoH: Custom (dns.example.org)", report, StringComparison.Ordinal);
+        Assert.Contains("DoH: Custom (example.org)", report, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-token-123", report, StringComparison.Ordinal);
         Assert.DoesNotContain("key=abc", report, StringComparison.Ordinal);
         Assert.Contains("mạng hiện tại: chưa biết mạng", report, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("https://abc123.dns.nextdns.io/dns-query", "Custom (nextdns.io)")] // nhãn con chứa ID tài khoản
+    [InlineData("https://a1b2c3d4.d.adguard-dns.com/dns-query/x", "Custom (adguard-dns.com)")]
+    [InlineData("https://dns.google/dns-query", "Custom (dns.google)")]
+    [InlineData("https://doh.example./dns-query", "Custom (doh.example)")]
+    [InlineData("https://203.0.113.9/dns-query", "Custom (IP)")]
+    [InlineData("https://[2001:db8::1]/dns-query", "Custom (IP)")]
+    public void Custom_doh_shows_only_the_last_two_labels_of_the_host(string endpoint, string expected)
+    {
+        var settings = new AppSettings
+        {
+            Doh = LunaDns.Core.Dns.DohProvider.Custom,
+            CustomDoh = new LunaDns.Core.Dns.CustomDoh { Endpoint = endpoint },
+        };
+
+        Assert.Equal(expected, DiagnosticSettings.DescribeDoh(settings));
     }
 
     [Fact]
