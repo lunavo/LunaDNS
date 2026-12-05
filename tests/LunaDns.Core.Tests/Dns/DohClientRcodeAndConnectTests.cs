@@ -27,7 +27,7 @@ public sealed class DohClientRcodeAndConnectTests
     });
 
     [Fact]
-    public async Task Servfail_from_first_server_moves_on_and_puts_it_in_cooldown()
+    public async Task Servfail_from_first_server_moves_on_without_putting_it_in_cooldown()
     {
         var hosts = new List<string>();
         var ok = TestDnsMessage.Response(Name, 0, 300);
@@ -35,11 +35,13 @@ public sealed class DohClientRcodeAndConnectTests
             Handler(hosts, host => host == DohServer.Cloudflare.Endpoint.Host ? WithRcode(DnsRcode.ServFail) : ok),
             [DohServer.Cloudflare, DohServer.Google], time: _time);
 
-        var first = await client.QueryAsync(StoreQuery, CancellationToken.None);
-        await client.QueryAsync(StoreQuery, CancellationToken.None);
+        // SERVFAIL cho một tên là câu trả lời của máy đó cho tên đó, không phải máy hỏng: máy chính vẫn được hỏi trước,
+        // kể cả sau nhiều lần (không bị tính là "chậm hơn máy sau").
+        for (var i = 0; i < DohClient.SlowLossesBeforeCooldown + 1; i++)
+            Assert.Equal(DnsRcode.NoError, DnsWire.ReadRcode(await client.QueryAsync(StoreQuery, CancellationToken.None)));
 
-        Assert.Equal(DnsRcode.NoError, DnsWire.ReadRcode(first));
-        Assert.Equal(["cloudflare-dns.com", "dns.google", "dns.google"], hosts);
+        Assert.Equal(Enumerable.Repeat<string[]>(["cloudflare-dns.com", "dns.google"], DohClient.SlowLossesBeforeCooldown + 1).SelectMany(h => h),
+            hosts);
     }
 
     [Fact]

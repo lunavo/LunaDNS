@@ -84,12 +84,19 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         body[1] = 0;
 
         var order = Order();
+        // Máy trả SERVFAIL/REFUSED cho một tên vẫn khoẻ: thử máy kế cho tên này nhưng không cho máy đó nghỉ, cũng không
+        // tính là "chậm hơn máy sau".
+        var answeredWithRcode = new bool[order.Length];
         var result = await StaggeredRace.RunAsync(order.Length, _hedgeDelay, _time,
             (slot, ct) => AttemptAsync(_servers[order[slot]], body, parsed.Question, ct),
             ex => ex is HttpRequestException or DohException or IOException or DohRcodeException
                   || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested),
             cancellationToken,
-            onFailure: (slot, ex) => MarkDown(order[slot], ex)).ConfigureAwait(false);
+            onFailure: (slot, ex) =>
+            {
+                if (ex is DohRcodeException) Volatile.Write(ref answeredWithRcode[slot], true);
+                else MarkDown(order[slot], ex);
+            }).ConfigureAwait(false);
         if (!result.Succeeded)
         {
             // A4: mọi máy đều trả SERVFAIL/REFUSED thì đó là câu trả lời thật của DNS, không phải lỗi mạng.
@@ -97,7 +104,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
                 return ((DohRcodeException)result.Failures[^1]).Response;
             throw new DohException("Mọi máy chủ DoH đều lỗi.", new AggregateException(result.Failures));
         }
-        MarkAnswered(order, result.Winner);
+        MarkAnswered(order, result.Winner, answeredWithRcode);
         return result.Value!;
     }
 
@@ -140,7 +147,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
     /// Máy thắng hết nghỉ và hết đếm thua. Máy mở trước nó mà chưa xong là chậm hơn cả máy mở sau: chỉ nghỉ khi
     /// thua <see cref="SlowLossesBeforeCooldown"/> lần liên tiếp (một lần chậm do mạng chớp không đáng hạ máy chính 5 phút).
     /// </summary>
-    private void MarkAnswered(int[] order, int winnerSlot)
+    private void MarkAnswered(int[] order, int winnerSlot, bool[] answeredWithRcode)
     {
         var winner = order[winnerSlot];
         var until = _time.GetUtcNow() + _cooldown;
@@ -149,6 +156,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         {
             for (var slot = 0; slot < winnerSlot; slot++)
             {
+                if (Volatile.Read(ref answeredWithRcode[slot])) continue;
                 var slow = order[slot];
                 if (++_losses[slow] < SlowLossesBeforeCooldown) continue;
                 _downUntil[slow] = until;
