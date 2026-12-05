@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
+using LunaDns.Core.Proxy;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -11,7 +12,11 @@ namespace LunaDns.Core.Probing;
 /// <summary>Cài đặt thật của <see cref="IProxyTunnel"/>: TCP tới 127.0.0.1, CONNECT, rồi SslStream kiểm chứng chỉ theo tên host.</summary>
 public sealed partial class ProxyTunnelProbe : IProxyTunnel
 {
-    public static readonly TimeSpan DefaultReplyTimeout = TimeSpan.FromSeconds(4);
+    /// <summary>
+    /// Hạn chờ dòng trả lời CONNECT: proxy chỉ trả lời sau khi phân giải DoH + nối upstream (trong
+    /// <see cref="SplitProxy.UpstreamConnectTimeout"/>, quá hạn thì 502), nên chờ lâu hơn hạn đó một chút.
+    /// </summary>
+    public static readonly TimeSpan DefaultReplyTimeout = SplitProxy.UpstreamConnectTimeout + TimeSpan.FromSeconds(1);
 
     private readonly TimeSpan _replyTimeout;
     private readonly ILogger _logger;
@@ -50,8 +55,9 @@ public sealed partial class ProxyTunnelProbe : IProxyTunnel
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
+                    // Quá hạn của chính proxy mà vẫn im: proxy hỏng, không phải bận (bận là 503).
                     LogFailed(_logger, host, "proxy không trả lời kịp");
-                    return new ProxyTunnelResult(ProxyTunnelOutcome.Busy, "Proxy không trả lời kịp");
+                    return new ProxyTunnelResult(ProxyTunnelOutcome.Failed, "Proxy không trả lời kịp");
                 }
             }
             if (status == 503) return new ProxyTunnelResult(ProxyTunnelOutcome.Busy, "503");

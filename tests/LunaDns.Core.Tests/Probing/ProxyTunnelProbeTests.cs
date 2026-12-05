@@ -45,10 +45,18 @@ public sealed class ProxyTunnelProbeTests
     }
 
     [Fact]
-    public async Task Silent_proxy_after_accepting_is_busy()
+    public async Task Silent_proxy_after_accepting_is_failed_not_busy()
     {
         var r = await RunAsync(s => Task.Delay(1500), TimeSpan.FromMilliseconds(200));
-        Assert.Equal(ProxyTunnelOutcome.Busy, r.Outcome);
+        Assert.Equal(ProxyTunnelOutcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Default_reply_wait_outlasts_the_proxy_upstream_connect()
+    {
+        // Proxy chờ DoH + nối upstream trong SplitProxy.UpstreamConnectTimeout rồi mới trả 502; probe phải chờ lâu hơn thế.
+        Assert.True(ProxyTunnelProbe.DefaultReplyTimeout > LunaDns.Core.Proxy.SplitProxy.UpstreamConnectTimeout);
+        Assert.True(ProxyTunnelProbe.DefaultReplyTimeout < RouteCheck.DefaultBudget);
     }
 
     [Fact]
