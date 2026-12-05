@@ -1238,7 +1238,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var done = service is null
             ? await _maintenance.UninstallAsync(Path.Combine(AppContext.BaseDirectory, "unins000.exe")).ConfigureAwait(true)
             : await _maintenance.UninstallServiceAsync(service).ConfigureAwait(true);
-        if (done) await _quit().ConfigureAwait(true);
+        if (!done) return;
+        // macOS: dịch vụ nền đã gỡ và tự hoàn tác; thoát không hỏi lại nó. Windows: thoát vẫn hoàn tác như thường.
+        if (service is not null) _services.MarkServiceRemoved();
+        await _quit().ConfigureAwait(true);
     }
 
     private Task DismissMessageAsync()

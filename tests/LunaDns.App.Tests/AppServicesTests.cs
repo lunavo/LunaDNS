@@ -184,6 +184,19 @@ public sealed class AppServicesTests : IDisposable
         Assert.Equal(12, services.Settings.SplitDelayMs);
     }
 
+    /// <summary>macOS: gỡ dịch vụ nền qua osascript xong thì thoát không gửi disable-all tới daemon đã gỡ (không hiện "không chắc").</summary>
+    [Fact]
+    public async Task Shutdown_after_the_service_was_removed_does_not_contact_it()
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+
+        services.MarkServiceRemoved();
+
+        Assert.Equal(0, await services.ShutdownAsync(ShutdownReason.UserQuit));
+        Assert.Equal(0, controller.Shutdowns);
+    }
+
     [Fact]
     public void Tune_choices_leave_out_custom_doh_unless_local()
     {
@@ -249,7 +262,14 @@ public sealed class AppServicesTests : IDisposable
 
         public Task<string?> SetAutoResumeAsync(bool enabled) => Task.FromResult<string?>(null);
 
-        public Task<int> ShutdownAsync(ShutdownReason reason) => Task.FromResult(0);
+        public int Shutdowns { get; private set; }
+
+        /// <summary>Như daemon đã gỡ: không trả lời được, nên kết quả là "không chắc đã khôi phục".</summary>
+        public Task<int> ShutdownAsync(ShutdownReason reason)
+        {
+            Shutdowns++;
+            return Task.FromResult(ShutdownOutcome.Unknown);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

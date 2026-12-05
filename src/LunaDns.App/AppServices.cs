@@ -279,7 +279,15 @@ internal sealed partial class AppServices : IAsyncDisposable
     public Task<IReadOnlyList<ProbeResult>> ProbeSteamAsync(CancellationToken cancellationToken) =>
         _probes.RunAsync(ProbeTargets.Steam, cancellationToken);
 
-    public Task<int> ShutdownAsync(ShutdownReason reason) => Features.ShutdownAsync(reason);
+    private volatile bool _serviceRemoved;
+
+    /// <summary>
+    /// macOS: dịch vụ nền vừa được gỡ (osascript thành công; nó đã tự hoàn tác khi nhận SIGTERM). Lần thoát sau đó không gửi
+    /// disable-all/shutdown tới dịch vụ không còn, để không hiện hộp "không chắc đã khôi phục".
+    /// </summary>
+    public void MarkServiceRemoved() => _serviceRemoved = true;
+
+    public Task<int> ShutdownAsync(ShutdownReason reason) => _serviceRemoved ? Task.FromResult(0) : Features.ShutdownAsync(reason);
 
     public async ValueTask DisposeAsync()
     {
