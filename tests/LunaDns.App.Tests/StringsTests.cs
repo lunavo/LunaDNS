@@ -18,9 +18,15 @@ public sealed class StringsTests
             .Where(p => p.PropertyType == typeof(string))
             .ToList();
 
-        Assert.Equal(253, properties.Count);
+        Assert.Equal(269, properties.Count);
         foreach (var property in properties) AssertResolved((string)property.GetValue(null)!);
     }
+
+    [Theory]
+    [InlineData(RouteVerdict.DnsNotRouted)]
+    [InlineData(RouteVerdict.ProxyFailed)]
+    [InlineData(RouteVerdict.ProxyBusy)]
+    public void Every_stuck_route_verdict_has_a_reason(RouteVerdict verdict) => AssertResolved(Strings.RouteReason(verdict));
 
     [Fact]
     public void Every_feature_error_except_none_has_text()

@@ -27,7 +27,9 @@ public sealed class MainWindowLayoutTests
 
     [Theory]
     [InlineData("{Binding CheckCommand}", "ZoneCheck", "ZoneStatus")]
-    [InlineData("{Binding StopTuneCommand}", "ZoneCheck", "ZoneStatus")] // TuneCommand còn ở banner mạng chặn phía trên
+    [InlineData("{Binding VerdictActionCommand}", "ZoneCheck", "ZoneStatus")] // K2: nút chính của thẻ Kết luận (Dừng dò cũng ở đây)
+    [InlineData("{Binding ProbeLines}", "ZoneCheck", "ZoneStatus")]
+    [InlineData("{Binding OpenLogFolderCommand}", "ZoneCheck", "ZoneStatus")]
     [InlineData("{Binding DiagnosticsCommand}", "ZoneCheck", "ZoneStatus")]
     [InlineData("{Binding HasAdvancedSettings}", "ZoneCheck", "ZoneStatus")]
     [InlineData("{Binding Features}", "ZoneStatus", "ZoneUpdate")]
@@ -52,4 +54,9 @@ public sealed class MainWindowLayoutTests
     [Fact]
     public void Check_card_title_is_gone() => Assert.DoesNotContain(Elements,
         e => e.Attributes().Any(a => a.Value.Contains("CheckSectionTitle", StringComparison.Ordinal)));
+
+    /// <summary>K2: viên trạng thái ở header đã thay bằng thẻ Kết luận; icon khay vẫn theo Overall (không nằm trong axaml).</summary>
+    [Fact]
+    public void Header_status_pill_is_gone() => Assert.DoesNotContain(Elements,
+        e => e.Attributes().Any(a => a.Value.Contains("Overall.", StringComparison.Ordinal)));
 }

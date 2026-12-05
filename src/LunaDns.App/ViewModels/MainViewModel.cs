@@ -79,6 +79,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <summary>Hồ sơ theo mạng; null khi không có INetworkIdentity (test) hoặc không mở được profiles.json.</summary>
     private readonly NetworkProfileCoordinator? _profiles;
     private readonly NetworkWatcher? _watcher;
+    /// <summary>K1: kiểm tra đường đi qua LunaDNS, chạy theo sự kiện (không theo timer 2 giây).</summary>
+    private readonly RouteMonitor _route;
+    /// <summary>"Kiểm tra" đang chạy (thẻ Kết luận ghi "Đang kiểm tra…").</summary>
+    private bool _checking;
+    private VerdictCard _verdict;
+    private bool _isStillStuckOpen;
 
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
@@ -87,6 +93,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         _installService = installService;
         _services = services;
+        _route = new RouteMonitor((features, token) => Task.Run(() => _services.CheckRouteAsync(features, token), token));
+        _route.Changed += (_, _) =>
+        {
+            ShowSummary(); // dòng Steam trong Chi tiết theo kết quả K1
+            RefreshVerdict();
+        };
+        _verdict = VerdictCard.From(null, null, new VerdictStatus(services.Features.Status, []), null);
         _prompts = prompts;
         _shell = shell;
         _maintenance = new Maintenance(prompts, shell, autostart);
@@ -126,6 +139,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         DismissNetworkBlockedCommand = new AsyncCommand(DismissNetworkBlockedAsync, OnError);
         ToggleRememberPerNetworkCommand = new AsyncCommand(ToggleRememberPerNetworkAsync, OnError);
         ClearNetworkProfilesCommand = new AsyncCommand(ClearNetworkProfilesAsync, OnError);
+        VerdictActionCommand = new AsyncCommand(RunVerdictActionAsync, OnError);
         if (networkIdentity is not null && OpenProfiles(_services.Paths.ProfilesFile) is { } store)
         {
             _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
@@ -133,7 +147,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             _profiles.Changed += RaiseNetworkProperties;
             RefreshSavedNetworks();
             _watcher = new NetworkWatcher(networkIdentity, TimeProvider.System);
-            _watcher.Changed += s => Dispatcher.UIThread.Post(() => RunProfiles(p => p.OnNetworkChangedAsync(s)));
+            _watcher.Changed += s => Dispatcher.UIThread.Post(() =>
+            {
+                OnNetworkChanged();
+                RunProfiles(p => p.OnNetworkChangedAsync(s));
+            });
         }
         _customDohUrl = _services.Settings.CustomDoh?.Endpoint ?? string.Empty;
         _customDohAddresses = string.Join(", ", _services.Settings.CustomDoh?.ManualAddresses ?? []);
@@ -356,6 +374,23 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public bool CanRevealReport => _revealPath is not null;
 
+    /// <summary>K2: thẻ Kết luận (một câu về Steam, một nút chính). Icon khay vẫn theo <see cref="Overall"/>.</summary>
+    public VerdictCard Verdict
+    {
+        get => _verdict;
+        private set => SetProperty(ref _verdict, value);
+    }
+
+    /// <summary>Nút chính của thẻ Kết luận: chạy lệnh ứng với <see cref="VerdictCard.Action"/>.</summary>
+    public AsyncCommand VerdictActionCommand { get; }
+
+    /// <summary>K4: bảng "Vẫn không vào được?" đang mở dưới thẻ Kết luận.</summary>
+    public bool IsStillStuckOpen
+    {
+        get => _isStillStuckOpen;
+        private set => SetProperty(ref _isStillStuckOpen, value);
+    }
+
     public OverallState Overall
     {
         get => _overall;
@@ -411,7 +446,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         get => _isTuning;
         private set
         {
-            if (SetProperty(ref _isTuning, value)) RaiseTuneCommands();
+            if (!SetProperty(ref _isTuning, value)) return;
+            RaiseTuneCommands();
+            RefreshVerdict();
         }
     }
 
@@ -420,7 +457,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         get => _tuneStatus;
         private set
         {
-            if (SetProperty(ref _tuneStatus, value)) OnPropertyChanged(nameof(HasTuneStatus));
+            if (!SetProperty(ref _tuneStatus, value)) return;
+            OnPropertyChanged(nameof(HasTuneStatus));
+            if (_isTuning) RefreshVerdict();
         }
     }
 
@@ -753,6 +792,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var result = await Task.Run(() => _services.ApplyTuningAsync(doh, candidate));
         NotifyTuningSettingsChanged();
         if (result.Message == Strings.DaemonNeedsUpdate) SetDaemonNeedsUpdate(true);
+        if (result.Success) RequestRoute(); // coordinator vừa áp hồ sơ của mạng này
         return result;
     }
 
@@ -832,6 +872,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _lifetime.Cancel();
         _cancelDoh?.Invoke();
         _cancelTune?.Invoke();
+        _route.Cancel();
         _tuningCoalescer.Dispose();
         _services.Features.FeatureStopped -= OnFeatureStopped;
         _watcher?.Dispose();
@@ -898,6 +939,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             }
             _applyingTune = true;
             RaiseTuneCommands();
+            RefreshVerdict();
             await ApplyTuneRunAsync(run);
         }
         finally
@@ -947,6 +989,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
         ShowFailures(failures);
         TuneStatus = TuneText.WithSkipped(unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate), result.SkippedHosts);
+        RequestRoute();
     });
 
     private Task ToggleAsync(FeatureViewModel item) => RunBusyAsync([item], async () =>
@@ -958,6 +1001,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             ? await Task.Run(() => _services.Features.DisableAsync(feature))
             : await EnableAsync(feature);
         ShowFailures([Failure(result)]);
+        RequestRoute();
     });
 
     /// <summary>NeedsProxyOverride: hỏi người dùng rồi bật lại với allowProxyOverride. Bấm Huỷ thì coi như Unchanged.</summary>
@@ -970,7 +1014,22 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         return await Task.Run(() => _services.Features.EnableAsync(feature, allowProxyOverride: true));
     }
 
-    private Task CheckAsync() => RunBusyAsync([], async () =>
+    private async Task CheckAsync()
+    {
+        _checking = true;
+        try
+        {
+            await RunBusyAsync([], ProbeAsync);
+        }
+        finally
+        {
+            _checking = false;
+            RefreshVerdict();
+        }
+        RequestRoute(); // K1 sau mỗi lần Kiểm tra khi có tính năng đang bật (không bật gì thì chỉ xoá kết quả cũ)
+    }
+
+    private async Task ProbeAsync()
     {
         ProbeStatus = Strings.CheckingStatus;
         ProbeLines.Clear();
@@ -992,7 +1051,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             ProbeStatus = Strings.CheckFailed;
         }
-    });
+    }
 
     private void ShowSummary()
     {
@@ -1001,13 +1060,15 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ProbeStatus = Strings.Format(nameof(Strings.CheckedAtFormat), _summary.CheckedAt);
         ProbeLines.Clear();
         foreach (var group in _summary.Groups)
-            ProbeLines.Add(_networkDown && group.LooksOffline ? ProbeLineViewModel.NetworkDown(group) : ProbeLineViewModel.From(group, status));
+            ProbeLines.Add(_networkDown && group.LooksOffline ? ProbeLineViewModel.NetworkDown(group)
+                : ProbeLineViewModel.From(group, status, _route.For(status)?.Verdict));
         ProbeHint = _networkDown && _summary.AnyLooksOffline ? Strings.NetworkDownLine
             : _summary.AnyUnreachable ? Strings.UnreachableHint
             : _summary.Groups.All(g => g.Worst == ProbeVerdict.Ok) ? Strings.AllOk
             : string.Empty;
         CanApplyRecommended = _summary.PendingSteamRemedies(status) != ProbeRemedies.None;
         ShowProbeCustomHint = _summary.Groups.Any(g => g.Group == DomainGroup.Custom);
+        RefreshVerdict();
     }
 
     /// <summary>Kết luận nặng nhất của mỗi nhóm lên dòng của nó; dòng không được kiểm (nhóm tắt) xoá kết quả cũ.</summary>
@@ -1126,6 +1187,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (pending.HasFlag(ProbeRemedies.DnsRouting)) failures.Add(Failure(await EnableAsync(Feature.DnsRouting)));
         if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
         ShowFailures(failures);
+        RequestRoute();
     });
 
     /// <summary>"Tắt hết &amp; khôi phục" (spec 4.8): tắt mọi tính năng, app vẫn chạy.</summary>
@@ -1140,6 +1202,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         }
         foreach (var card in Features) card.SetError(string.Empty);
         ShowMessage(Strings.DisableAllDone, Tone.Good);
+        RequestRoute();
     });
 
     private async Task DiagnosticsAsync()
@@ -1494,8 +1557,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var status = _services.Features.Status;
         if (!Features.Any(f => f.IsBusy) && (status.DnsRouting, status.SniProxy, _services.Features.Availability) != (_shown.Dns, _shown.Proxy, _shown.Availability))
         {
+            var toggled = (status.DnsRouting, status.SniProxy) != (_shown.Dns, _shown.Proxy);
             Refresh();
             ShowSummary();
+            if (toggled && _busyCount == 0) RequestRoute(); // bật/tắt từ ngoài giao diện (macOS: "lunadns on/off")
         }
         else
         {
@@ -1516,6 +1581,92 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         Overall = OverallState.From(status ?? _services.Features.Status, _busyCount > 0, HasAttention);
         DisableAllCommand.RaiseCanExecuteChanged();
+        RefreshVerdict();
+    }
+
+    /// <summary>Tính lại thẻ Kết luận từ lần Kiểm tra gần nhất, kết quả K1 cho tổ hợp tính năng đang bật và việc đang chạy.</summary>
+    private void RefreshVerdict()
+    {
+        var status = _services.Features.Status;
+        var probe = _summary is null ? null : new VerdictProbe(_summary, _networkDown);
+        var failed = Features.Where(f => f.HasError).Select(f => f.Feature).ToList();
+        Verdict = VerdictCard.From(probe, _route.For(status), new VerdictStatus(status, failed), CurrentBusy());
+    }
+
+    private VerdictBusy? CurrentBusy()
+    {
+        if (_isTuning) return new VerdictBusy(TuneStatus.Length > 0 ? TuneStatus : Strings.TuneMeasuringDoh, CanStop: !_applyingTune);
+        if (_checking) return new VerdictBusy(Strings.CheckingStatus, CanStop: false);
+        if (_busyCount > 0) return new VerdictBusy(Strings.OverallBusy, CanStop: false);
+        if (_route.IsChecking) return new VerdictBusy(Strings.VerdictRouteChecking, CanStop: false);
+        return null;
+    }
+
+    /// <summary>K1 theo sự kiện: lượt mới huỷ lượt cũ; lỗi chỉ ghi log (thẻ giữ "Chưa kiểm tra").</summary>
+    private void RequestRoute()
+    {
+        if (_disposed) return;
+        _ = RunRouteAsync(_services.Features.Status);
+    }
+
+    private async Task RunRouteAsync(FeatureStatus status)
+    {
+        try
+        {
+            await _route.RunAsync(status);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRouteFailed(_logger, ex);
+        }
+    }
+
+    /// <summary>Đổi mạng thật (NetworkWatcher): kết quả Kiểm tra và K1 cũ thuộc mạng trước, nên bỏ rồi kiểm đường đi lại.</summary>
+    private void OnNetworkChanged()
+    {
+        if (_disposed || _checking) return;
+        _summary = null;
+        _networkDown = false;
+        ProbeStatus = Strings.NotCheckedYet;
+        ProbeLines.Clear();
+        ProbeHint = string.Empty;
+        ShowProbeCustomHint = false;
+        CanApplyRecommended = false;
+        foreach (var row in DomainGroups) row.ShowProbe(null, null);
+        _route.Forget();
+        RequestRoute();
+    }
+
+    private async Task RunVerdictActionAsync()
+    {
+        switch (Verdict.Action)
+        {
+            case VerdictAction.Check:
+                await CheckCommand.ExecuteAsync();
+                break;
+            case VerdictAction.Stop:
+                await StopTuneCommand.ExecuteAsync();
+                break;
+            case VerdictAction.ApplyRecommended:
+                await ApplyRecommendedCommand.ExecuteAsync();
+                break;
+            case VerdictAction.Tune:
+                await TuneCommand.ExecuteAsync();
+                break;
+            case VerdictAction.Reenable:
+                await ReenableFailedAsync();
+                break;
+            case VerdictAction.StillStuck:
+                IsStillStuckOpen = !IsStillStuckOpen;
+                break;
+        }
+    }
+
+    /// <summary>"Bật lại" trên thẻ Kết luận: bật lại từng tính năng đang báo lỗi qua đúng đường của công tắc (cùng xác nhận, cùng báo lỗi).</summary>
+    private async Task ReenableFailedAsync()
+    {
+        foreach (var card in Features.Where(f => f.HasError && !f.IsOn).ToList())
+            await ToggleAsync(card);
     }
 
     private void RefreshStatusText()
@@ -1526,6 +1677,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Lệnh trên giao diện lỗi.")]
     private static partial void LogCommandFailed(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kiểm tra đường đi qua LunaDNS lỗi.")]
+    private static partial void LogRouteFailed(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Không ghi được báo cáo chẩn đoán.")]
     private static partial void LogReportFailed(ILogger logger, Exception error);

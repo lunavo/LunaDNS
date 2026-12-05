@@ -273,6 +273,22 @@ internal static class Strings
     public static string CloseButton => Get(nameof(CloseButton));
     public static string ProbeCustomSummaryFormat => Get(nameof(ProbeCustomSummaryFormat));
     public static string ProbeCustomHint => Get(nameof(ProbeCustomHint));
+    public static string VerdictNotChecked => Get(nameof(VerdictNotChecked));
+    public static string VerdictNetworkDown => Get(nameof(VerdictNetworkDown));
+    public static string VerdictNotBlocked => Get(nameof(VerdictNotBlocked));
+    public static string VerdictBlockedFormat => Get(nameof(VerdictBlockedFormat));
+    public static string VerdictBlockDns => Get(nameof(VerdictBlockDns));
+    public static string VerdictBlockSni => Get(nameof(VerdictBlockSni));
+    public static string VerdictThrough => Get(nameof(VerdictThrough));
+    public static string VerdictStuckFormat => Get(nameof(VerdictStuckFormat));
+    public static string VerdictFeatureErrorFormat => Get(nameof(VerdictFeatureErrorFormat));
+    public static string VerdictUnreachable => Get(nameof(VerdictUnreachable));
+    public static string VerdictRouteChecking => Get(nameof(VerdictRouteChecking));
+    public static string VerdictMore => Get(nameof(VerdictMore));
+    public static string VerdictRecheck => Get(nameof(VerdictRecheck));
+    public static string DetailsHeader => Get(nameof(DetailsHeader));
+    public static string StillStuckButton => Get(nameof(StillStuckButton));
+    public static string ProbeRouteThrough => Get(nameof(ProbeRouteThrough));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";
@@ -292,6 +308,9 @@ internal static class Strings
     public static string Error(FeatureError error) => Get("Error_" + error);
 
     public static string Verdict(ProbeVerdict verdict) => Get("Verdict_" + verdict);
+
+    /// <summary>K2: lý do "Steam còn kẹt" theo kết quả kiểm tra đường đi (K1).</summary>
+    public static string RouteReason(RouteVerdict verdict) => Get("RouteReason_" + verdict);
 
     public static string FeatureTitle(Feature feature) => Get("Feature_" + feature);
 

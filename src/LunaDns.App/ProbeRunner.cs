@@ -23,4 +23,20 @@ internal sealed class ProbeRunner(Func<AppSettings> settings, ILoggerFactory log
 
     public Task<IReadOnlyList<ProbeResult>> RunAsync(DomainSelection selection, CancellationToken cancellationToken) =>
         RunAsync(ProbeTargets.For(selection), cancellationToken);
+
+    /// <summary>K1: kiểm tra đường đi qua LunaDNS thật (DNS hệ thống so với DoH, CONNECT qua proxy cục bộ) trong hạn 8 giây.</summary>
+    public async Task<RouteReport> CheckRouteAsync(RouteFeatures features, IReadOnlyList<string> hosts, IConnectivityCheck connectivity,
+        CancellationToken cancellationToken)
+    {
+        var current = settings();
+        using var doh = DohClient.Create(current.DohServers(), loggerFactory.CreateLogger<DohClient>());
+        var check = new RouteCheck(
+            connectivity,
+            new SystemHostResolver(loggerFactory.CreateLogger<SystemHostResolver>()),
+            new DohHostResolver(doh),
+            new TlsProbe(current.Tuning().Split, current.Tuning().SplitDelay, loggerFactory.CreateLogger<TlsProbe>()),
+            new ProxyTunnelProbe(logger: loggerFactory.CreateLogger<ProxyTunnelProbe>()),
+            logger: loggerFactory.CreateLogger<RouteCheck>());
+        return await check.CheckAsync(features, hosts, cancellationToken);
+    }
 }

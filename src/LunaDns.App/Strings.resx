@@ -298,4 +298,23 @@
   <data name="ClearNetworkProfiles" xml:space="preserve"><value>Xoá mọi cấu hình theo mạng</value></data>
   <data name="ClearNetworkProfilesTitle" xml:space="preserve"><value>Xoá cấu hình theo mạng?</value></data>
   <data name="ClearNetworkProfilesText" xml:space="preserve"><value>LunaDNS sẽ quên cấu hình đã lưu của mọi mạng. Cài đặt đang dùng giữ nguyên.</value></data>
+  <data name="VerdictNotChecked" xml:space="preserve"><value>Chưa kiểm tra mạng này</value></data>
+  <data name="VerdictNetworkDown" xml:space="preserve"><value>Mạng chưa thông. Đăng nhập Wi-Fi rồi kiểm lại</value></data>
+  <data name="VerdictNotBlocked" xml:space="preserve"><value>Steam không bị chặn trên mạng này</value></data>
+  <data name="VerdictBlockedFormat" xml:space="preserve"><value>Steam bị chặn ({0})</value></data>
+  <data name="VerdictBlockDns" xml:space="preserve"><value>DNS</value></data>
+  <data name="VerdictBlockSni" xml:space="preserve"><value>lọc SNI</value></data>
+  <data name="VerdictThrough" xml:space="preserve"><value>Đã thử qua LunaDNS: Steam thông</value></data>
+  <data name="VerdictStuckFormat" xml:space="preserve"><value>Đã bật nhưng Steam còn kẹt: {0}</value></data>
+  <data name="VerdictFeatureErrorFormat" xml:space="preserve"><value>Cần xử lý: {0} lỗi</value></data>
+  <data name="VerdictUnreachable" xml:space="preserve"><value>Không vào được Steam từ mạng này, kể cả khi né chặn</value></data>
+  <data name="VerdictRouteChecking" xml:space="preserve"><value>Đang thử đường qua LunaDNS…</value></data>
+  <data name="VerdictMore" xml:space="preserve"><value>Thêm thao tác</value></data>
+  <data name="VerdictRecheck" xml:space="preserve"><value>Kiểm tra lại</value></data>
+  <data name="DetailsHeader" xml:space="preserve"><value>Chi tiết</value></data>
+  <data name="StillStuckButton" xml:space="preserve"><value>Vẫn không vào được?</value></data>
+  <data name="ProbeRouteThrough" xml:space="preserve"><value>Đường gốc bị chặn, qua LunaDNS thì thông</value></data>
+  <data name="RouteReason_DnsNotRouted" xml:space="preserve"><value>DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)</value></data>
+  <data name="RouteReason_ProxyFailed" xml:space="preserve"><value>không nối được Steam qua Proxy SNI</value></data>
+  <data name="RouteReason_ProxyBusy" xml:space="preserve"><value>Proxy SNI đang quá tải</value></data>
 </root>

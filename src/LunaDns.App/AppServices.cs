@@ -275,6 +275,13 @@ internal sealed partial class AppServices : IAsyncDisposable
     public Task<IReadOnlyList<ProbeResult>> ProbeDomainsAsync(IReadOnlyList<string> hosts, CancellationToken cancellationToken) =>
         _probes.RunAsync(hosts, cancellationToken);
 
+    /// <summary>
+    /// K1: đường đi qua LunaDNS cho 4 host Steam (thẻ Kết luận chỉ nói về Steam; nhóm khác giữ trạng thái riêng ở khu Tên miền).
+    /// Ném OperationCanceledException khi <paramref name="cancellationToken"/> bị huỷ (lượt mới thay chỗ).
+    /// </summary>
+    public Task<RouteReport> CheckRouteAsync(RouteFeatures features, CancellationToken cancellationToken) =>
+        _probes.CheckRouteAsync(features, ProbeTargets.Steam, Connectivity, cancellationToken);
+
     /// <summary>Kiểm tra ngầm 4 host Steam cho hồ sơ theo mạng; không ghi LastProbe để nút Chẩn đoán giữ lần Kiểm tra của người dùng.</summary>
     public Task<IReadOnlyList<ProbeResult>> ProbeSteamAsync(CancellationToken cancellationToken) =>
         _probes.RunAsync(ProbeTargets.Steam, cancellationToken);
