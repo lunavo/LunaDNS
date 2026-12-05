@@ -11,10 +11,29 @@ public sealed class AutostartTaskDefinitionTests
 
     private static XElement Root() => XDocument.Parse(AutostartTaskDefinition.BuildXml(Exe, Sid)).Root!;
 
+    /// <summary>Mỗi người dùng một task: task chung cả máy thì người thứ hai bật sẽ ghi đè (và tắt sẽ xoá) task của người kia.</summary>
     [Fact]
-    public void Task_lives_under_the_LunaDNS_folder()
+    public void Task_name_is_per_user_under_the_LunaDNS_folder()
     {
-        Assert.Equal(@"\LunaDNS\Autostart", AutostartTaskDefinition.TaskName);
+        Assert.Equal(@"\LunaDNS\Autostart-" + Sid, AutostartTaskDefinition.TaskNameFor(Sid));
+        Assert.NotEqual(AutostartTaskDefinition.TaskNameFor(Sid), AutostartTaskDefinition.TaskNameFor("S-1-5-21-1111111111-2222222222-3333333333-1002"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Luna")]
+    [InlineData(@"S-1-5-21\..\Cleanup")]
+    public void Task_name_rejects_what_is_not_a_sid(string sid)
+    {
+        Assert.Throws<ArgumentException>(() => AutostartTaskDefinition.TaskNameFor(sid));
+    }
+
+    [Fact]
+    public void Store_uses_the_task_of_the_current_user()
+    {
+        var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+
+        Assert.Equal(AutostartTaskDefinition.TaskNameFor(sid), new SchtasksAutostartTaskStore(Path.GetTempPath()).TaskName);
     }
 
     [Fact]
