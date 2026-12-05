@@ -8,6 +8,8 @@ internal sealed class FakeAutostart : IAutostart
 
     public List<string> Calls { get; } = [];
 
+    public string? EnableBlockedReason { get; set; }
+
     public AutostartState Get() => State;
 
     public void Enable()

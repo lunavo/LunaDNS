@@ -150,6 +150,53 @@ public sealed class AppServicesTests : IDisposable
         Assert.Equal(candidate, services.Settings.CurrentCandidate());
     }
 
+    /// <summary>D1 áp nóng: 5 → 15 ms trong lúc daemon đang trả lời lần áp 5; câu trả lời đến muộn không được ghi 5 đè 15.</summary>
+    [Fact]
+    public async Task Live_tuning_through_daemon_does_not_write_back_over_a_newer_edit()
+    {
+        var answer = new TaskCompletionSource<TuningApplyResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new SelectionOnlyController { PendingTuning = answer.Task };
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { SplitDelayMs = 5 };
+        var sent = services.Settings.CurrentCandidate();
+
+        var apply = services.ApplySavedTuningAsync();
+        services.Settings = services.Settings with { SplitDelayMs = 15 };
+        answer.SetResult(new TuningApplyResult(true, null));
+
+        Assert.True((await apply).Success);
+        Assert.Equal(sent, controller.AppliedCandidate);
+        Assert.Equal(15, services.Settings.SplitDelayMs);
+        Assert.Equal(15, new JsonFileSettingsStore(services.Paths.SettingsFile).Load().SplitDelayMs);
+    }
+
+    /// <summary>Áp nóng không ghi settings.json (đã lưu lúc chỉnh), nên file không ghi được cũng không làm lần áp lỗi.</summary>
+    [Fact]
+    public async Task Live_tuning_locally_does_not_write_settings()
+    {
+        await using var services = new AppServices(_app.Paths, _app.Configurator, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { SplitDelayMs = 12 };
+        MakeSettingsUnwritable(services);
+
+        var result = await services.ApplySavedTuningAsync();
+
+        Assert.True(result.Success);
+        Assert.Equal(12, services.Settings.SplitDelayMs);
+    }
+
+    /// <summary>macOS: gỡ dịch vụ nền qua osascript xong thì thoát không gửi disable-all tới daemon đã gỡ (không hiện "không chắc").</summary>
+    [Fact]
+    public async Task Shutdown_after_the_service_was_removed_does_not_contact_it()
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+
+        services.MarkServiceRemoved();
+
+        Assert.Equal(0, await services.ShutdownAsync(ShutdownReason.UserQuit));
+        Assert.Equal(0, controller.Shutdowns);
+    }
+
     [Fact]
     public void Tune_choices_leave_out_custom_doh_unless_local()
     {
@@ -184,8 +231,16 @@ public sealed class AppServicesTests : IDisposable
 
         public TuningApplyResult? TuningResult { get; set; }
 
-        public Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate, Action? restore = null) =>
-            TuningResult is { } result ? Task.FromResult(result) : throw new NotSupportedException();
+        /// <summary>Câu trả lời đến sau (giả lập daemon đang xử lý).</summary>
+        public Task<TuningApplyResult>? PendingTuning { get; set; }
+
+        public TuneCandidate? AppliedCandidate { get; private set; }
+
+        public Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate, Action? restore = null)
+        {
+            AppliedCandidate = candidate;
+            return PendingTuning ?? (TuningResult is { } result ? Task.FromResult(result) : throw new NotSupportedException());
+        }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -207,7 +262,14 @@ public sealed class AppServicesTests : IDisposable
 
         public Task<string?> SetAutoResumeAsync(bool enabled) => Task.FromResult<string?>(null);
 
-        public Task<int> ShutdownAsync(ShutdownReason reason) => Task.FromResult(0);
+        public int Shutdowns { get; private set; }
+
+        /// <summary>Như daemon đã gỡ: không trả lời được, nên kết quả là "không chắc đã khôi phục".</summary>
+        public Task<int> ShutdownAsync(ShutdownReason reason)
+        {
+            Shutdowns++;
+            return Task.FromResult(ShutdownOutcome.Unknown);
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

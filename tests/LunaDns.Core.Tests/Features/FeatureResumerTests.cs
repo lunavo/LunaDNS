@@ -36,6 +36,41 @@ public sealed class FeatureResumerTests : IAsyncLifetime
             _settings = s;
         }), delays ?? NoDelays);
 
+    /// <summary>
+    /// E4 (daemon macOS): set-tuning giữ khoá của SettingsHolder và đặt tạm tuning mới; lệnh bật song song ghi wanted phải chờ
+    /// rồi đọc bản đã lưu, không bị lần lưu của set-tuning xoá mất.
+    /// </summary>
+    [Fact]
+    public async Task Record_through_a_settings_holder_waits_for_the_lock_and_keeps_wanted()
+    {
+        var dir = Directory.CreateTempSubdirectory("lunadns-resumer-").FullName;
+        try
+        {
+            var store = new JsonFileSettingsStore(Path.Combine(dir, "settings.json"));
+            var holder = new SettingsHolder(store);
+            var resumer = new FeatureResumer(_features, () => holder.Current, holder.Update, NoDelays);
+            Task record;
+            using (await holder.LockAsync())
+            {
+                var updated = holder.Current with { SplitDelayMs = 10 };
+                holder.Current = updated;
+                record = Task.Run(() => resumer.Record(Feature.DnsRouting, true));
+                await Task.Delay(100);
+                Assert.False(record.IsCompleted);
+                holder.Save(updated);
+            }
+            await record.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var saved = store.Load();
+            Assert.Equal(new WantedFeatures(true, false), saved.Wanted);
+            Assert.Equal(10, saved.SplitDelayMs);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void Wanted_features_helpers()
     {

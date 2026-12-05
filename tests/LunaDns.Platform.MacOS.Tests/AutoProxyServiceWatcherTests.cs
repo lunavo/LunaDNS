@@ -104,4 +104,53 @@ public sealed class AutoProxyServiceWatcherTests : IAsyncLifetime
         Assert.Equal(1, await _watcher.ScanAsync());
         Assert.Equal((Pac, true), _ns.Auto["USB LAN"]);
     }
+
+    [Fact]
+    public async Task One_failing_service_does_not_block_the_others_and_is_not_retried_every_scan()
+    {
+        await EnableProxyAsync();
+        await _watcher.ScanAsync();
+        _ns.AddService("USB LAN", "en8");
+        _ns.AddService("Dock LAN", "en9");
+        _ns.FailGet.Add("USB LAN");
+        var before = _journal.Entries.Count;
+
+        Assert.Equal(1, await _watcher.ScanAsync());
+
+        Assert.Equal((Pac, true), _ns.Auto["Dock LAN"]);
+        Assert.Equal(before + 1, _journal.Entries.Count);
+        Assert.Equal(0, await _watcher.ScanAsync());
+        Assert.Equal(before + 1, _journal.Entries.Count);
+    }
+
+    /// <summary>Ghi journal rồi đặt PAC lỗi: lượt quét sau không ghi thêm mục journal mới (mỗi 30 giây một mục).</summary>
+    [Fact]
+    public async Task Apply_failure_is_not_journaled_again_on_every_scan()
+    {
+        await EnableProxyAsync();
+        await _watcher.ScanAsync();
+        _ns.AddService("USB LAN", "en8");
+        _ns.FailNextSetUrl = "** Error: The parameters were not valid.";
+        var before = _journal.Entries.Count;
+
+        Assert.Equal(0, await _watcher.ScanAsync());
+        var after = _journal.Entries.Count;
+        Assert.Equal(0, await _watcher.ScanAsync());
+
+        Assert.True(after <= before + 1);
+        Assert.Equal(after, _journal.Entries.Count);
+    }
+
+    /// <summary>Daemon khởi động lại (watcher mới) sau khi người dùng tắt PAC LunaDNS trên một service: không bật lại.</summary>
+    [Fact]
+    public async Task Pac_the_user_turned_off_is_not_turned_back_on()
+    {
+        await EnableProxyAsync();
+        Assert.Equal((Pac, true), _ns.Auto["Luna Ethernet"]);
+        _ns.Auto["Luna Ethernet"] = (Pac, false);
+
+        Assert.Equal(0, await new AutoProxyServiceWatcher(_features, _proxy).ScanAsync());
+
+        Assert.Equal((Pac, false), _ns.Auto["Luna Ethernet"]);
+    }
 }

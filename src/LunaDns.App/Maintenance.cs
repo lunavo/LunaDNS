@@ -46,12 +46,13 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
     public static string VersionText(Version current) =>
         Strings.Format(nameof(Strings.VersionFormat), UpdateChecker.Normalize(current).ToString());
 
-    /// <summary>true khi đã mở trình gỡ: bên gọi phải thoát app (hoàn tác) để AppMutex của Setup cho gỡ tiếp.</summary>
+    /// <summary>
+    /// true khi đã mở trình gỡ: bên gọi phải thoát app (hoàn tác) để AppMutex của Setup cho gỡ tiếp. Không xoá task tự chạy ở
+    /// đây: người dùng còn có thể huỷ trình gỡ; trình gỡ gọi --uninstall, lệnh đó xoá task.
+    /// </summary>
     public async Task<bool> UninstallAsync(string uninstallerPath)
     {
         if (!await prompts.ConfirmAsync(Strings.UninstallConfirmTitle, Strings.UninstallConfirmMessage).ConfigureAwait(true)) return false;
-        // Không chặn việc gỡ: trình gỡ gọi --uninstall, lệnh đó xoá task lần nữa.
-        DisableAutostart();
         shell.StartProcess(uninstallerPath);
         return true;
     }
@@ -75,7 +76,7 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
         return false;
     }
 
-    /// <summary>Xoá mục tự chạy khi đăng nhập (task Windows / LaunchAgent macOS); lỗi không chặn việc gỡ.</summary>
+    /// <summary>macOS: xoá LaunchAgent của app sau khi gỡ dịch vụ nền thành công; lỗi không chặn việc gỡ.</summary>
     private void DisableAutostart()
     {
         try
@@ -84,7 +85,7 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            // Bỏ qua: Windows --uninstall xoá lại; macOS LaunchAgent trỏ tới app đã gỡ thì launchd chỉ báo lỗi, không chạy gì.
+            // Bỏ qua: LaunchAgent trỏ tới app đã gỡ thì launchd chỉ báo lỗi, không chạy gì.
         }
     }
 }

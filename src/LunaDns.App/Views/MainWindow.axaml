@@ -413,6 +413,8 @@
                       IsChecked="{Binding Autostart.IsOn, Mode=OneWay}" Command="{Binding Autostart.ToggleCommand}" />
             <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.AutostartHint}" TextWrapping="Wrap" />
             <TextBlock Classes="tone error" FontSize="12" Text="{Binding Autostart.HintText}" TextWrapping="Wrap" IsVisible="{Binding Autostart.HasHint}" />
+            <Button Content="{x:Static app:Strings.AutostartRepair}" Command="{Binding Autostart.RepairCommand}"
+                    IsVisible="{Binding Autostart.CanRepair}" HorizontalAlignment="Left" />
           </StackPanel>
           <WrapPanel>
             <Button Command="{Binding DisableAllCommand}" Margin="0,0,8,0">

@@ -1241,7 +1241,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var done = service is null
             ? await _maintenance.UninstallAsync(Path.Combine(AppContext.BaseDirectory, "unins000.exe")).ConfigureAwait(true)
             : await _maintenance.UninstallServiceAsync(service).ConfigureAwait(true);
-        if (done) await _quit().ConfigureAwait(true);
+        if (!done) return;
+        // macOS: dịch vụ nền đã gỡ và tự hoàn tác; thoát không hỏi lại nó. Windows: thoát vẫn hoàn tác như thường.
+        if (service is not null) _services.MarkServiceRemoved();
+        await _quit().ConfigureAwait(true);
     }
 
     private Task DismissMessageAsync()
@@ -1334,12 +1337,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     internal static bool ShouldApplyTuning(ControllerAvailability availability, FeatureStatus status) =>
         availability == ControllerAvailability.Local ? status.DnsRouting || status.SniProxy : availability == ControllerAvailability.DaemonRunning;
 
-    /// <summary>D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Lỗi áp thì báo, settings vẫn đã lưu.</summary>
+    /// <summary>
+    /// D1: chạy sau khi bộ gộp hết 800 ms yên lặng. Chỉ áp bản đã lưu, không ghi ngược settings (xem
+    /// <see cref="AppServices.ApplySavedTuningAsync"/>). Lỗi áp thì báo, settings vẫn đã lưu.
+    /// </summary>
     private async Task ApplyTuningLiveAsync(CancellationToken cancellationToken)
     {
-        var settings = _services.Settings;
-        var result = await Task.Run(() => _services.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate()), cancellationToken)
-            .ConfigureAwait(false);
+        var result = await Task.Run(_services.ApplySavedTuningAsync, cancellationToken).ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
             NotifyTuningSettingsChanged();

@@ -3,16 +3,27 @@ using System.Xml.Linq;
 namespace LunaDns.Platform.Windows.Install;
 
 /// <summary>
-/// XML của task \LunaDNS\Autostart (spec F1): chạy "LunaDNS.exe --minimized" khi chính người dùng này đăng nhập, trễ 10 giây.
+/// XML của task \LunaDNS\Autostart-&lt;SID&gt; (spec F1): chạy "LunaDNS.exe --minimized" khi chính người dùng này đăng nhập, trễ 10 giây.
 /// InteractiveToken + HighestAvailable: app cần quyền admin, task đưa token đã nâng quyền vào phiên của người dùng mà không hiện UAC.
+/// Tên theo SID: task nằm trong thư viện chung của máy, một tên chung thì người dùng thứ hai bật sẽ ghi đè task của người đầu
+/// (và tắt hay --uninstall của người này xoá mất task của người kia).
 /// </summary>
 public static class AutostartTaskDefinition
 {
-    public const string TaskName = @"\LunaDNS\Autostart";
+    public const string TaskPrefix = @"\LunaDNS\Autostart-";
 
     public const string Argument = "--minimized";
 
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+
+    /// <summary>\LunaDNS\Autostart-&lt;SID&gt;. SID phải đúng dạng S-1-… (chỉ chữ số và gạch nối) để không thành đường dẫn khác.</summary>
+    public static string TaskNameFor(string userSid)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userSid);
+        if (!userSid.StartsWith("S-1-", StringComparison.Ordinal) || !userSid.Skip(2).All(c => char.IsAsciiDigit(c) || c == '-'))
+            throw new ArgumentException("Không phải SID người dùng.", nameof(userSid));
+        return TaskPrefix + userSid;
+    }
 
     public static string BuildXml(string exePath, string userSid)
     {

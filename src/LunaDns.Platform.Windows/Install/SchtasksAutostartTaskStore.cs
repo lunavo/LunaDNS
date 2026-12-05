@@ -16,23 +16,38 @@ public interface IAutostartTaskStore
     void Delete();
 }
 
-/// <summary>Như SchtasksCleanupTaskStore: XML tạm ghi trong xmlDirectory (thư mục dữ liệu đã ACL), không phải %TEMP%.</summary>
-public sealed class SchtasksAutostartTaskStore(string xmlDirectory, string taskName = AutostartTaskDefinition.TaskName) : IAutostartTaskStore
+/// <summary>
+/// Như SchtasksCleanupTaskStore: XML tạm ghi trong xmlDirectory (thư mục dữ liệu đã ACL), không phải %TEMP%.
+/// Task của người dùng đang chạy tiến trình (\LunaDNS\Autostart-&lt;SID&gt;); --uninstall chạy nâng quyền bởi chính người dùng
+/// đó nên xoá đúng task của họ.
+/// </summary>
+public sealed class SchtasksAutostartTaskStore : IAutostartTaskStore
 {
+    private readonly string _xmlDirectory;
+    private readonly string _sid;
+
+    public SchtasksAutostartTaskStore(string xmlDirectory)
+    {
+        _xmlDirectory = xmlDirectory;
+        _sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Không biết SID người dùng hiện tại.");
+        TaskName = AutostartTaskDefinition.TaskNameFor(_sid);
+    }
+
+    public string TaskName { get; }
+
     public string? ReadExe()
     {
-        var result = Schtasks.Run("/Query", "/TN", taskName, "/XML");
+        var result = Schtasks.Run("/Query", "/TN", TaskName, "/XML");
         return result.ExitCode == 0 ? AutostartTaskDefinition.ExeFromXml(result.Output) : null;
     }
 
     public void Register(string exePath)
     {
-        var sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Không biết SID người dùng hiện tại.");
-        var xmlFile = Path.Combine(xmlDirectory, "autostart-task.xml");
-        File.WriteAllText(xmlFile, AutostartTaskDefinition.BuildXml(exePath, sid), Encoding.Unicode);
+        var xmlFile = Path.Combine(_xmlDirectory, "autostart-task.xml");
+        File.WriteAllText(xmlFile, AutostartTaskDefinition.BuildXml(exePath, _sid), Encoding.Unicode);
         try
         {
-            var result = Schtasks.Run("/Create", "/TN", taskName, "/XML", xmlFile, "/F");
+            var result = Schtasks.Run("/Create", "/TN", TaskName, "/XML", xmlFile, "/F");
             if (result.ExitCode != 0) throw new InvalidOperationException($"schtasks /Create trả {result.ExitCode}: {result.Error}");
         }
         finally
@@ -43,8 +58,8 @@ public sealed class SchtasksAutostartTaskStore(string xmlDirectory, string taskN
 
     public void Delete()
     {
-        if (Schtasks.Run("/Query", "/TN", taskName).ExitCode != 0) return;
-        var result = Schtasks.Run("/Delete", "/TN", taskName, "/F");
+        if (Schtasks.Run("/Query", "/TN", TaskName).ExitCode != 0) return;
+        var result = Schtasks.Run("/Delete", "/TN", TaskName, "/F");
         if (result.ExitCode != 0) throw new InvalidOperationException($"schtasks /Delete trả {result.ExitCode}: {result.Error}");
     }
 }
