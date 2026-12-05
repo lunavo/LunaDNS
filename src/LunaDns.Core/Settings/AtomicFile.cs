@@ -3,7 +3,11 @@ using Microsoft.Extensions.Logging;
 
 namespace LunaDns.Core.Settings;
 
-/// <summary>Đọc/ghi file cấu hình dùng chung cho settings, profiles, domain-list: ghi tạm + flush xuống đĩa + move; đọc lỗi IO không ném.</summary>
+/// <summary>
+/// Đọc/ghi file cấu hình dùng chung cho settings, profiles, domain-list: ghi tạm + flush xuống đĩa + move. Đọc gặp lỗi IO (file
+/// bị khoá) thì thử lại ngắn rồi ném: trả mặc định ở đây sẽ để lần Save sau ghi đè mất dữ liệu thật. File hỏng (JSON sai) là việc
+/// của người gọi: cách ly bằng <see cref="Quarantine"/> rồi dùng mặc định.
+/// </summary>
 internal static partial class AtomicFile
 {
     /// <summary>Ghi tạm cạnh file đích, flush tới đĩa rồi thay file đích. Tạo thư mục cha nếu chưa có.</summary>
@@ -19,17 +23,31 @@ internal static partial class AtomicFile
         File.Move(temp, path, overwrite: true);
     }
 
-    /// <summary>Đọc cả file. Lỗi IO/quyền (file bị khoá, ổ lỗi) thì trả null, người gọi dùng mặc định; không ném.</summary>
-    public static byte[]? TryRead(string path, ILogger logger)
+    /// <summary>Các lần chờ trước khi đọc lại file đang bị khoá (antivirus, OneDrive, tiến trình khác đang ghi).</summary>
+    private static readonly TimeSpan[] ReadRetryDelays =
+        [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(300)];
+
+    /// <summary>
+    /// Đọc cả file. Lỗi IO (file bị khoá) thì thử lại sau <see cref="ReadRetryDelays"/>; vẫn lỗi thì log và ném lại, không trả
+    /// mặc định. Lỗi quyền ném ngay. File không tồn tại ném <see cref="FileNotFoundException"/> như <see cref="File.ReadAllBytes"/>.
+    /// </summary>
+    public static byte[] Read(string path, ILogger logger)
     {
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            return File.ReadAllBytes(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogReadFailed(logger, path, ex);
-            return null;
+            try
+            {
+                return File.ReadAllBytes(path);
+            }
+            catch (IOException ex) when (ex is not FileNotFoundException and not DirectoryNotFoundException)
+            {
+                if (attempt >= ReadRetryDelays.Length)
+                {
+                    LogReadFailed(logger, path, ex);
+                    throw;
+                }
+                Thread.Sleep(ReadRetryDelays[attempt]);
+            }
         }
     }
 
@@ -50,7 +68,7 @@ internal static partial class AtomicFile
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Không đọc được {Path}; dùng giá trị mặc định.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Không đọc được {Path} (file đang bị khoá?); không dùng mặc định để khỏi ghi đè.")]
     private static partial void LogReadFailed(ILogger logger, string path, Exception error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Không cách ly được file hỏng {Path}; để nguyên, lần lưu sau ghi đè.")]

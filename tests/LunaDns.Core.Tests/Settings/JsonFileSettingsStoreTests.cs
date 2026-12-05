@@ -217,13 +217,37 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void LockedFile_LoadsDefaultsWithoutThrowing()
+    public void LockedFile_Throws_InsteadOfLoadingDefaultsThatTheNextSaveWouldWrite()
     {
         var path = PathOf("settings.json");
-        File.WriteAllText(path, "{}");
-        using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        new JsonFileSettingsStore(path).Save(new AppSettings { RememberPerNetwork = false });
+        var before = File.ReadAllBytes(path);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => new JsonFileSettingsStore(path).Load());
 
-        Assert.Equal(new AppSettings(), new JsonFileSettingsStore(path).Load());
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public async Task BrieflyLockedFile_IsReadAfterRetrying()
+    {
+        var path = PathOf("settings.json");
+        new JsonFileSettingsStore(path).Save(new AppSettings { RememberPerNetwork = false });
+        var release = LockBriefly(path, TimeSpan.FromMilliseconds(100));
+
+        Assert.False(new JsonFileSettingsStore(path).Load().RememberPerNetwork);
+        await release;
+    }
+
+    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
+    private static Task LockBriefly(string path, TimeSpan after)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        return Task.Run(async () =>
+        {
+            await Task.Delay(after);
+            await locked.DisposeAsync();
+        });
     }
 
     [Fact]

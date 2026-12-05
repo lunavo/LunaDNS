@@ -20,8 +20,7 @@ public sealed class JsonFileSettingsStore(string path, ILogger? logger = null)
         if (!File.Exists(path)) return new AppSettings();
         try
         {
-            var raw = AtomicFile.TryRead(path, _logger);
-            if (raw is null) return new AppSettings();
+            var raw = AtomicFile.Read(path, _logger);
             var bytes = WithoutBom(raw);
             var loaded = JsonSerializer.Deserialize(bytes.Span, SettingsJsonContext.Default.AppSettings) ?? new AppSettings();
 #pragma warning disable CA1508 // JSON "Domains": null ghi đè giá trị mặc định, nên vẫn có thể null lúc chạy.

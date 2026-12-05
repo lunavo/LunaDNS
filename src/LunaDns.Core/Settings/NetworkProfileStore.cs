@@ -77,8 +77,7 @@ public sealed class NetworkProfileStore
         if (!File.Exists(path)) return [];
         try
         {
-            var raw = AtomicFile.TryRead(path, logger);
-            if (raw is null) return [];
+            var raw = AtomicFile.Read(path, logger);
             var list = JsonSerializer.Deserialize(raw, SettingsJsonContext.Default.ListNetworkProfile) ?? [];
             list.RemoveAll(p => p is null || string.IsNullOrEmpty(p.Id) || p.Candidate is null);
             return list;

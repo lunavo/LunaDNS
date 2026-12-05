@@ -62,12 +62,35 @@ public sealed class DomainListStoreTests : IDisposable
     }
 
     [Fact]
-    public void Locked_file_loads_empty_without_throwing()
+    public void Locked_file_throws_instead_of_loading_empty()
     {
-        File.WriteAllText(FilePath, "{}");
-        using var locked = new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        new DomainListStore(FilePath, Keys).Save(new DomainListStoreData(Update(7), 9, Now));
+        var before = File.ReadAllBytes(FilePath);
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => new DomainListStore(FilePath, Keys).Load());
 
-        Assert.Equal(DomainListStoreData.Empty, new DomainListStore(FilePath, Keys).Load());
+        Assert.Equal(before, File.ReadAllBytes(FilePath));
+    }
+
+    [Fact]
+    public async Task Briefly_locked_file_is_read_after_retrying()
+    {
+        new DomainListStore(FilePath, Keys).Save(new DomainListStoreData(Update(7), 9, Now));
+        var release = LockBriefly(FilePath, TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(9, new DomainListStore(FilePath, Keys).Load().HighestSerial);
+        await release;
+    }
+
+    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
+    private static Task LockBriefly(string path, TimeSpan after)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        return Task.Run(async () =>
+        {
+            await Task.Delay(after);
+            await locked.DisposeAsync();
+        });
     }
 
     [Fact]

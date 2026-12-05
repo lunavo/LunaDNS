@@ -24,8 +24,7 @@ public sealed class DomainListStore(string path, IReadOnlyDictionary<string, str
         DomainListFile? file;
         try
         {
-            var raw = AtomicFile.TryRead(path, _logger);
-            if (raw is null) return DomainListStoreData.Empty;
+            var raw = AtomicFile.Read(path, _logger);
             file = JsonSerializer.Deserialize(raw, DomainListJsonContext.Default.DomainListFile);
         }
         catch (JsonException)
