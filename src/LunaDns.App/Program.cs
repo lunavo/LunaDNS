@@ -66,7 +66,7 @@ internal static partial class Program
         }
         try
         {
-            ReportWriter.Write(paths, probe, diagnostics());
+            ReportWriter.Write(paths, probe, diagnostics(), domains: settings.Domains);
             LogReportWritten(logger);
             return 0;
         }

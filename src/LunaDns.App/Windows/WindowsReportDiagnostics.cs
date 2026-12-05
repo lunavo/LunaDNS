@@ -25,10 +25,11 @@ internal sealed class WindowsReportDiagnostics(WindowsDiagnostics diagnostics, s
 
 internal static partial class ReportWriter
 {
-    public static string Write(AppPaths paths, IReadOnlyList<ProbeResult>? probe, WindowsDiagnostics diagnostics, DateTimeOffset? time = null)
+    public static string Write(AppPaths paths, IReadOnlyList<ProbeResult>? probe, WindowsDiagnostics diagnostics, DateTimeOffset? time = null,
+        LunaDns.Core.Domains.DomainSelection? domains = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(diagnostics);
-        return Write(paths, probe, new WindowsReportDiagnostics(diagnostics, paths.JournalFile), time);
+        return Write(paths, probe, new WindowsReportDiagnostics(diagnostics, paths.JournalFile), time, domains: domains);
     }
 }

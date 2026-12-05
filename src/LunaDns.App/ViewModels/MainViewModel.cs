@@ -1083,7 +1083,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             var serviceLog = await Task.Run(() => PlatformInfo.ServiceLogAsync(_services));
             var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
                 domainList: domainList, serviceLog: serviceLog,
-                settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak)));
+                settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
+                domains: _services.Settings.Domains));
             // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
             ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
         }
