@@ -58,6 +58,18 @@ public static class DiagnosticReport
         sb.AppendLine(input.AutoConfig);
         Section(sb, "Dòng hosts có # LunaDNS");
         Lines(sb, input.HostsLines);
+        if (input.HostsOverrides is { } overrides)
+        {
+            Section(sb, "Dòng hosts lạ cho tên miền đang định tuyến");
+            if (!overrides.Readable) sb.AppendLine("(không đọc được file hosts)");
+            else if (overrides.Entries.Count == 0) sb.AppendLine("(không có)");
+            else
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture,
+                    $"File hosts có {overrides.Entries.Count} dòng do phần mềm khác thêm; LunaDNS không vượt được chúng:");
+                foreach (var e in overrides.Entries) sb.AppendLine(CultureInfo.InvariantCulture, $"{e.Address} {e.Host}");
+            }
+        }
         Section(sb, string.Create(CultureInfo.InvariantCulture, $"{LogLines} dòng log cuối"));
         Lines(sb, [.. input.LogTail.TakeLast(LogLines)]);
         if (input.ServiceLog is { } serviceLog)

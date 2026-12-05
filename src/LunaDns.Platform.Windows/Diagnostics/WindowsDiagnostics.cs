@@ -1,4 +1,6 @@
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Hosts;
 using LunaDns.Platform.Windows.Hosts;
@@ -11,7 +13,7 @@ namespace LunaDns.Platform.Windows.Diagnostics;
 /// Đọc trạng thái hệ thống cho báo cáo chẩn đoán (spec 4.9). Chỉ đọc. Mỗi phần lỗi riêng thành một dòng
 /// "(không đọc được: …)" để báo cáo vẫn có các phần còn lại.
 /// </summary>
-public sealed class WindowsDiagnostics(INrptStore nrpt, AutoProxyRegistry proxy, HostsFileStore hosts)
+public sealed class WindowsDiagnostics(INrptStore nrpt, AutoProxyRegistry proxy, HostsFileStore hosts, ILogger? logger = null)
 {
     public static WindowsDiagnostics CreateDefault() =>
         new(new NrptCimStore(), new AutoProxyRegistry(), new HostsFileStore(HostsFileStore.DefaultPath()));
@@ -36,6 +38,10 @@ public sealed class WindowsDiagnostics(INrptStore nrpt, AutoProxyRegistry proxy,
             .Select(line => line.TrimEnd('\r'))
             .Where(line => line.Contains(HostsEditor.Marker, StringComparison.Ordinal))
             .ToList());
+
+    /// <summary>Dòng hosts của phần mềm khác cho tên miền đang định tuyến (K5). Chỉ đọc; lỗi đọc ⇒ <see cref="HostsOverrides.Unreadable"/>.</summary>
+    public HostsOverrides HostsOverrides(IEnumerable<string> domains) =>
+        new HostsOverrideReader(hosts.Read, logger ?? NullLogger.Instance).Read(domains);
 
     /// <summary>Ranh giới một mục báo cáo: lỗi gì cũng thành một dòng chữ, không làm hỏng cả báo cáo.</summary>
     private static IReadOnlyList<string> Read(Func<IReadOnlyList<string>> read)

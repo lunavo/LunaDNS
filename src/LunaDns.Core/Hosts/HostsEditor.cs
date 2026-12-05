@@ -98,17 +98,25 @@ public static class HostsEditor
         return removed == 0 ? current.ToArray() : output.ToArray();
     }
 
-    private static bool IsOrphan(ReadOnlySpan<byte> line, IReadOnlySet<string> covered)
+    private static bool IsOrphan(ReadOnlySpan<byte> line, IReadOnlySet<string> covered) =>
+        TryParseOwnLine(line, out var text) && !covered.Contains(text);
+
+    /// <summary>Dòng đúng dạng LunaDNS ghi (<c>&lt;IP loopback&gt; &lt;host&gt; # LunaDNS</c>), không kèm dấu xuống dòng.</summary>
+    internal static bool IsOwnLine(ReadOnlySpan<byte> line) => TryParseOwnLine(line, out _);
+
+    private static bool TryParseOwnLine(ReadOnlySpan<byte> line, out string text)
     {
+        text = string.Empty;
         ReadOnlySpan<byte> suffix = " # LunaDNS"u8;
         if (!line.EndsWith(suffix) || line.Length > 512) return false;
         foreach (var b in line) if (b is < 0x20 or > 0x7E) return false;
-        var text = Encoding.ASCII.GetString(line);
-        var parts = text[..^suffix.Length].Split(' ');
+        var ascii = Encoding.ASCII.GetString(line);
+        var parts = ascii[..^suffix.Length].Split(' ');
         if (parts.Length != 2 || parts[1].Length == 0 || !parts[1].All(IsHostChar)) return false;
         if (!IPAddress.TryParse(parts[0], out var address) || !IPAddress.IsLoopback(address)
             || !string.Equals(address.ToString(), parts[0], StringComparison.Ordinal)) return false;
-        return !covered.Contains(text);
+        text = ascii;
+        return true;
     }
 
     private static string FormatLine(HostsEntry entry)

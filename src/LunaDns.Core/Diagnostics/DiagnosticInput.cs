@@ -1,4 +1,5 @@
 using LunaDns.Core.Domains;
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
 using LunaDns.Core.Probing;
 
@@ -10,6 +11,7 @@ namespace LunaDns.Core.Diagnostics;
 /// Labels: tên các mục theo nền tảng; mặc định là nhãn của bản Windows.
 /// DomainList: trạng thái danh sách tên miền lớp 2 (null: không hỏi được), spec D4.
 /// ServiceLog: đuôi log của dịch vụ nền macOS (lệnh get-log, F3); null: không có mục này (Windows).
+/// HostsOverrides: dòng hosts lạ cho tên miền đang định tuyến (K5); null: không có mục này.
 /// </summary>
 public sealed record DiagnosticInput(
     string AppVersion,
@@ -23,7 +25,8 @@ public sealed record DiagnosticInput(
     IReadOnlyList<string> LogTail,
     DiagnosticLabels? Labels = null,
     DomainListState? DomainList = null,
-    IReadOnlyList<string>? ServiceLog = null);
+    IReadOnlyList<string>? ServiceLog = null,
+    HostsOverrides? HostsOverrides = null);
 
 /// <summary>Nhãn dòng hệ điều hành và hai mục cấu hình mạng. macOS: "/etc/resolver của LunaDNS", "PAC (networksetup)".</summary>
 public sealed record DiagnosticLabels(string Os = "Windows", string DnsRoutes = "Luật NRPT của LunaDNS", string Proxy = "AutoConfigURL");

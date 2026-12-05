@@ -32,7 +32,8 @@ internal static partial class ReportWriter
             RollingFileLoggerProvider.ReadTail(paths.LogDirectory, DiagnosticReport.LogLines),
             diagnostics.Labels,
             domainList,
-            serviceLog);
+            serviceLog,
+            diagnostics.HostsOverrides(RoutedDomains(domainList)));
         var text = DiagnosticReport.Build(input, new Redactor(Environment.UserName, Environment.MachineName));
 
         Directory.CreateDirectory(paths.ReportDirectory);
@@ -40,4 +41,8 @@ internal static partial class ReportWriter
         File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         return path;
     }
+
+    /// <summary>Tên miền dựng sẵn cộng lớp 2 đang có; tên miền tự thêm của người dùng nằm trong settings nên chưa vào báo cáo.</summary>
+    private static IEnumerable<string> RoutedDomains(DomainListState? domainList) =>
+        [.. DomainCatalog.All.Concat(domainList?.Added.Values.SelectMany(d => d) ?? [])];
 }
