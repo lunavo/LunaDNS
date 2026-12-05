@@ -46,7 +46,7 @@ Chi tiết: [macOS](09-macos.md).
 
 ## Dùng
 
-1. Mở app: app tự chạy **Kiểm tra** và cho biết Steam bị chặn kiểu gì.
+1. Mở app: app tự chạy **Kiểm tra**; thẻ **Kết luận** cho biết Steam bị chặn kiểu gì.
 2. Bấm **Áp dụng đề xuất** (hoặc tự bật **Định tuyến DNS**, và **Proxy SNI** nếu được đề xuất).
 3. Mở Steam.
 
@@ -65,8 +65,8 @@ Windows 11 bật Smart App Control sẽ chặn hẳn exe chưa ký số. Xem [C�
 **Không thấy bản nào ở trang Releases?**
 Bản phát hành mới đang ở dạng nháp thì chỉ người làm app thấy. Đợi bản được phát hành, hoặc hỏi người gửi link.
 
-**Đã bật mà Kiểm tra vẫn báo "Bị lọc SNI"?**
-Bình thường: Kiểm tra đo đường mạng gốc, không đi qua LunaDNS. Cứ mở Steam thử.
+**Đã bật mà Steam vẫn không vào được?**
+Xem thẻ **Kết luận**: nếu ghi *"Đã bật nhưng Steam còn kẹt…"* thì làm theo lý do ghi trên thẻ; nếu ghi *"Đã thử qua LunaDNS: Steam thông"* thì **thoát hẳn Steam** (khay → Exit) rồi mở lại. Bấm **Vẫn không vào được?** để có bảng kiểm từng bước ([chi tiết](04-kiem-tra-va-de-xuat.md#vẫn-không-vào-được)).
 
 **App bị tắt ngang (mất điện, kill), giờ Steam không vào được?**
 Mở lại LunaDNS: app tự hoàn tác phần còn sót. Bản Setup thì khởi động lại máy cũng được. Xem [Gỡ và dọn](07-go-va-don-dep.md).

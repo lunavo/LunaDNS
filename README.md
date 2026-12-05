@@ -33,7 +33,7 @@ Do **not** pick `Source code (zip)`: that is the source for developers and has n
 
 ### 3. Use
 
-The app runs **Kiểm tra** (Check) when it opens. Click **Áp dụng đề xuất** (Apply suggestions), or turn on **Định tuyến DNS** (DNS routing) and, if suggested, **Proxy SNI**. Then open Steam. Still blocked? Click **Tìm cấu hình hợp mạng** (Find a configuration that works): the app tries split point, delay and DoH server combinations and applies the first one that gets through.
+The app runs **Kiểm tra** (Check) when it opens, and the **Kết luận** (Verdict) card at the top of the window says in one sentence where Steam stands. Click **Áp dụng đề xuất** (Apply suggestions), or turn on **Định tuyến DNS** (DNS routing) and, if suggested, **Proxy SNI**. Then open Steam. Still stuck? Click **Vẫn không vào được?** (Still can't get in?) for a short checklist (quit Steam completely, turn on both, odd hosts-file lines). Still blocked? Click **Tìm cấu hình hợp mạng** (Find a configuration that works): the app tries split point, delay and DoH server combinations and applies the first one that gets through.
 
 The window has four zones: **Kiểm tra** (Check), **Trạng thái** (Status), **Cập nhật** (Update), **Gỡ & dọn** (Remove & clean up). See [The four zones of the window](docs/guide/en/03-switches.md#the-four-zones-of-the-window).
 
@@ -119,7 +119,7 @@ Design specs and implementation plans (Vietnamese): `docs/superpowers/`.
 - **Auto-update:** the app reports a new version and opens the download page; it does not download or install by itself.
 - **PUBG mode:** not supported.
 - **Diagnostics report** is written to the Desktop for now.
-- **macOS:** the Advanced section is there (split point, delay, built-in DoH servers) but without the **Tự nhập** (Custom) DoH option. Not yet confirmed whether every Steam connection on macOS honours the system PAC.
+- **macOS:** the Advanced section is there (split point, delay, built-in DoH servers) but without the **Tự nhập** (Custom) DoH option. Not yet confirmed whether every Steam connection on macOS honours the system PAC (so the Verdict card does not claim more there). IPv6 is not tested by the Verdict card yet.
 - Sign-out/shutdown timing is not fully measured. If the app cannot restore in time, the cleanup task (Windows Setup) or daemon (macOS), the next launch, or `--cleanup` will.
 
 ## License

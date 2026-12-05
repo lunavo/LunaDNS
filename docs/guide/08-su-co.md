@@ -17,7 +17,8 @@ macOS: log của giao diện ở `~/Library/Application Support/LunaDNS/logs` (n
 | *"Không đọc được cấu hình của người dùng đang đăng nhập"* | Hive người dùng chưa nạp | Mở app bằng tài khoản đang đăng nhập |
 | *"File hosts dùng bảng mã … không sửa an toàn"* | hosts lưu UTF-16 | Lưu lại UTF-8 hoặc ANSI |
 | *"Windows từ chối thêm luật định tuyến DNS"* | NRPT/CIM lỗi | Chạy Admin; xem log |
-| Kiểm tra vẫn "Bị lọc SNI" sau khi đã bật | Kiểm tra đo mạng gốc | Thử mở Steam thật |
+| Kiểm tra vẫn "Bị lọc SNI" sau khi đã bật | Dòng kết quả đo mạng gốc; thẻ Kết luận mới cho biết đường qua LunaDNS | Xem thẻ Kết luận; thoát hẳn Steam rồi mở lại; bấm **Vẫn không vào được?** |
+| Thẻ Kết luận: *"Đã bật nhưng Steam còn kẹt…"* | DNS chưa đi qua LunaDNS (VPN, Tailscale, dòng trong file hosts), proxy không nối được hoặc quá tải | Làm theo lý do trên thẻ; **Tìm cấu hình hợp mạng**; xoá dòng hosts lạ (**Mở thư mục hosts**) |
 | Store Steam màn đen | Đang chọn MidSni | Chọn FirstByte ở Nâng cao, tắt/bật lại Proxy SNI |
 | Mạng/Steam hỏng sau khi app chết | Thay đổi còn sót | [Gỡ và dọn](07-go-va-don-dep.md) |
 | Log có *"Không đọc được journal … coi như rỗng"* và có file `journal.json.corrupt-<thời gian>` | `journal.json` hỏng (mất điện, app bị kill đúng lúc ghi) hoặc không đọc được | Không cần làm gì: app/dịch vụ nền vẫn chạy và tự quét dọn thay đổi mang dấu LunaDNS. Windows: kiểm PAC ([Kiểm tra đã sạch chưa](07-go-va-don-dep.md#kiểm-tra-đã-sạch-chưa-powershell-admin)) |

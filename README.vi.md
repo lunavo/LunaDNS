@@ -33,7 +33,7 @@ Mở [Releases](https://github.com/lunavo/LunaDNS/releases), chọn bản mới 
 
 ### 3. Dùng
 
-Mở app là app tự chạy **Kiểm tra**. Bấm **Áp dụng đề xuất**, hoặc tự bật **Định tuyến DNS** và **Proxy SNI** nếu được đề xuất. Rồi mở Steam. Vẫn không vào được thì bấm **Tìm cấu hình hợp mạng**: app tự thử các tổ hợp điểm cắt, độ trễ, máy chủ DoH và áp tổ hợp đầu tiên chạy được.
+Mở app là app tự chạy **Kiểm tra**, và thẻ **Kết luận** ở đầu cửa sổ nói bằng một câu Steam đang ở tình trạng nào. Bấm **Áp dụng đề xuất**, hoặc tự bật **Định tuyến DNS** và **Proxy SNI** nếu được đề xuất. Rồi mở Steam. Vẫn kẹt thì bấm **Vẫn không vào được?** để có bảng kiểm ngắn (thoát hẳn Steam, bật cả hai, dòng lạ trong file hosts). Vẫn bị chặn thì bấm **Tìm cấu hình hợp mạng**: app tự thử các tổ hợp điểm cắt, độ trễ, máy chủ DoH và áp tổ hợp đầu tiên chạy được.
 
 Cửa sổ chia bốn vùng: **Kiểm tra**, **Trạng thái**, **Cập nhật**, **Gỡ & dọn**. Xem [Các công tắc](docs/guide/03-ba-cong-tac.md).
 
@@ -119,7 +119,7 @@ Spec và kế hoạch thiết kế: `docs/superpowers/`.
 - **Tự cập nhật:** app báo có bản mới và mở trang tải; chưa tự tải hay tự cài.
 - **PUBG:** chưa hỗ trợ.
 - **Báo cáo chẩn đoán** hiện ghi ra Desktop.
-- **macOS:** mục Nâng cao đã có (điểm cắt, độ trễ, máy chủ DoH dựng sẵn) nhưng chưa có ô DoH **Tự nhập**. Chưa kiểm chứng mọi kết nối Steam trên macOS có theo PAC hệ thống.
+- **macOS:** mục Nâng cao đã có (điểm cắt, độ trễ, máy chủ DoH dựng sẵn) nhưng chưa có ô DoH **Tự nhập**. Chưa kiểm chứng mọi kết nối Steam trên macOS có theo PAC hệ thống (nên thẻ Kết luận không nói quá ở đó). Thẻ Kết luận chưa kiểm IPv6.
 - Đăng xuất/tắt máy: chưa đo xong thời gian hoàn tác. Không kịp thì tác vụ dọn dẹp (bản Setup) hoặc dịch vụ nền (macOS), lần mở app sau, hoặc `--cleanup` sẽ hoàn tác.
 
 ## Giấy phép

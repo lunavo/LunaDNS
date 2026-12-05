@@ -4,10 +4,35 @@
 
 ## Kiểm tra
 
-Thẻ kiểm tra nằm ở khu **Kiểm tra**, trên cùng cửa sổ. Cuối thẻ có nút **Chẩn đoán** (ghi báo cáo ra Desktop, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)); ngay dưới thẻ là mục [Nâng cao](05-nang-cao.md).
+Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầu khu là thẻ **Kết luận**: một câu về Steam và một nút chính. Thẻ này thay cho viên trạng thái ở đầu cửa sổ; biểu tượng khay vẫn theo số công tắc đang bật như trước. Nút **…** (*Thêm thao tác*) ở góc thẻ có: **Kiểm tra lại**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán** (ghi báo cáo ra Desktop, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)) và **Mở thư mục log**. Ngay dưới khu là mục [Nâng cao](05-nang-cao.md).
+
 Nút **Kiểm tra** (cũng tự chạy khi mở app) thử các host mẫu bằng đường mạng **gốc**, không qua LunaDNS:
 
 - Steam: `store.steampowered.com`, `steamcommunity.com`, `api.steampowered.com`, `cdn.akamai.steamstatic.com`
+
+### Thẻ Kết luận
+
+| Thẻ nói | Nghĩa | Nút chính |
+|---|---|---|
+| Chưa kiểm tra mạng này | Chưa có kết quả cho mạng hiện tại (mới mở app hoặc vừa đổi mạng) | Kiểm tra |
+| Đang kiểm tra… / đang thử… | Đang chạy | Dừng (chỉ khi đang dò cấu hình) |
+| Mạng chưa thông. Đăng nhập Wi-Fi rồi kiểm lại | Wi-Fi còn đòi đăng nhập hoặc mất kết nối | Kiểm tra |
+| Steam không bị chặn trên mạng này | Đường gốc vào được, chưa cần bật gì | Vẫn không vào được? |
+| Steam bị chặn (DNS / lọc SNI) | Còn biện pháp cho Steam chưa bật | Áp dụng đề xuất |
+| Đã thử qua LunaDNS: Steam thông | Đã bật, và phép thử đi qua LunaDNS đạt | Vẫn không vào được? |
+| Đã bật nhưng Steam còn kẹt: *lý do* | Đã bật mà phép thử qua LunaDNS không đạt (xem bên dưới) | Tìm cấu hình hợp mạng |
+| Cần xử lý: *tính năng* lỗi | Một tính năng bị lỗi | Bật lại |
+| Không vào được Steam từ mạng này, kể cả khi né chặn | Không còn gì để bật; có thể mạng lỗi hoặc máy chủ bảo trì | Vẫn không vào được? |
+
+Lý do "còn kẹt": *DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)*, *không nối được Steam qua Proxy SNI*, hoặc *Proxy SNI đang quá tải*.
+
+**Phép thử "đi qua LunaDNS".** Khi có công tắc đang bật, app thử thêm đường **qua LunaDNS** cho nhóm **Steam** (nhóm khác không có phép thử này): hỏi DNS của hệ thống (khi Định tuyến DNS bật) và bắt tay TLS qua proxy cục bộ (khi Proxy SNI bật). Tối đa 8 giây. Phép thử chạy sau khi bật/tắt công tắc, Áp dụng đề xuất, Tìm cấu hình, **đổi mạng** và mỗi lần bấm **Kiểm tra**; **không** chạy định kỳ, và lần mới huỷ lần cũ đang chạy. Thẻ chỉ nói "đã thử qua LunaDNS", không hứa Steam chắc chắn vào được: hãy mở Steam thật.
+
+**Đổi mạng** thì kết quả cũ bị xoá: thẻ về *"Chưa kiểm tra mạng này"* cho tới lần kiểm kế.
+
+### Chi tiết
+
+Dưới thẻ có mục **Chi tiết** (thu gọn). Mở ra thì thấy kết quả từng nhóm (`Steam: …`) kèm giờ kiểm tra, và cảnh báo file hosts nếu có (xem dưới). Nhóm ngoài Steam vẫn có trạng thái riêng ở mục **Tên miền**, không gộp vào câu về Steam.
 
 Mỗi host nhận một kết luận:
 
@@ -18,15 +43,29 @@ Mỗi host nhận một kết luận:
 | Bị lọc SNI | DNS đúng nhưng bắt tay TLS bị cắt | Định tuyến DNS + Proxy SNI |
 | Không vào được | Không vào được kể cả khi né chặn | không (có thể mạng lỗi hoặc máy chủ bảo trì) |
 
-Kết quả hiện theo nhóm (`Steam: …`) kèm giờ kiểm tra. Lỗi thì có thông báo *"Không chạy được kiểm tra…"*, chi tiết trong log.
+Lỗi thì có thông báo *"Không chạy được kiểm tra…"*, chi tiết trong log. Khi phép thử qua LunaDNS đạt, dòng Steam ghi *"Đường gốc bị chặn, qua LunaDNS thì thông"* thay vì "Bị lọc SNI".
 
-> **Quan trọng:** Kiểm tra đo mạng gốc, nên **sau khi đã bật biện pháp, nó vẫn có thể báo "Bị lọc SNI"**. Đó là bình thường: hãy thử mở Steam thật.
+> **Lưu ý:** dòng kết quả đường gốc vẫn đo mạng gốc. Cứ nhìn thẻ Kết luận, rồi thử mở Steam thật.
 
 Mạng chưa thông (Wi-Fi còn đòi đăng nhập, mất kết nối) không bị coi là "chặn Steam": app ghi *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* và kiểm lại sau; xem [Mạng chưa thông](03-ba-cong-tac.md#mạng-chưa-thông-captive-portal). Khi một host cho kết quả khác Bình thường, app cũng kiểm thông mạng như vậy.
 
+### Vẫn không vào được?
+
+Nút này mở một bảng kiểm ngắn dưới thẻ, làm lần lượt:
+
+1. **Thoát hẳn Steam** (chuột phải icon Steam ở khay → Exit; macOS: Steam → Quit Steam) rồi mở lại: Steam đang chạy giữ kết nối cũ.
+2. **Bật cả hai**: bật cả Định tuyến DNS và Proxy SNI, vì Steam có thể bị chặn ở chỗ Kiểm tra không đo (máy chủ CM, IPv6). Có cùng hộp xác nhận như khi bật tay.
+3. **Tìm cấu hình hợp mạng.**
+4. **File hosts** (chỉ hiện khi tìm thấy dòng lạ, xem dưới) kèm nút **Mở thư mục hosts**.
+5. **Chẩn đoán**: tạo báo cáo rồi gửi kèm khi hỏi hỗ trợ.
+
+### Cảnh báo file hosts
+
+Nhiều hướng dẫn cũ bảo dán IP Steam vào file hosts. Hệ điều hành đọc hosts **trước** luật DNS của LunaDNS nên LunaDNS không vượt qua được, và IP cũ chết thì Steam kẹt. Khi Kiểm tra (và khi mở "Vẫn không vào được?"), app **chỉ đọc** file hosts; thấy dòng do phần mềm khác thêm cho tên miền đang định tuyến thì hiện cảnh báo trong **Chi tiết** và ở bước 4: *"File hosts có N dòng đè tên miền đang định tuyến (…): các tên này không đi qua LunaDNS."* LunaDNS **không sửa** file hosts của bạn: nút **Mở thư mục hosts** mở thư mục chứa file để bạn tự xoá dòng không cần. Dòng do LunaDNS tự thêm không bị tính.
+
 ## Áp dụng đề xuất
 
-Nút **Áp dụng đề xuất** chỉ hiện khi còn biện pháp **cho Steam** chưa bật. Bấm thì app bật các công tắc còn thiếu (Định tuyến DNS và/hoặc Proxy SNI). Hết việc thì báo *"Các biện pháp đề xuất cho Steam đều đang bật."*
+Nút **Áp dụng đề xuất** là nút chính của thẻ Kết luận khi còn biện pháp **cho Steam** chưa bật (lúc nào cũng có trong menu **…**). Bấm thì app bật các công tắc còn thiếu (Định tuyến DNS và/hoặc Proxy SNI). Hết việc thì báo *"Các biện pháp đề xuất cho Steam đều đang bật."*
 
 - Nếu máy đang có proxy riêng, hộp hỏi thay cấu hình proxy vẫn hiện như khi bật tay.
 - Không thấy bị chặn: *"Không thấy bị chặn. Không cần bật gì."*
