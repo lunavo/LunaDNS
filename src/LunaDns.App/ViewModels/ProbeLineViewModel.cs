@@ -14,13 +14,15 @@ internal sealed record ProbeLineViewModel(string Group, string Detail, Tone Tone
 
     /// <summary>
     /// K2: <paramref name="steamRoute"/> là kết quả kiểm tra đường đi qua LunaDNS (K1) cho Steam. Đường gốc bị chặn mà K1 thông thì
-    /// dòng Steam nói điều đó thay vì "Bị lọc SNI · đang né bằng …".
+    /// dòng Steam nói điều đó thay vì "Bị lọc SNI · đang né bằng …", nhưng chỉ khi biện pháp cho kiểu chặn đó đang bật (vd. lọc SNI
+    /// mà chỉ bật Định tuyến DNS thì giữ câu "thiếu Proxy SNI").
     /// </summary>
     public static ProbeLineViewModel From(ProbeGroupSummary group, FeatureStatus status, RouteVerdict? steamRoute)
     {
         ArgumentNullException.ThrowIfNull(group);
         if (group.Group == DomainGroup.Steam && steamRoute == RouteVerdict.Through
-            && group.Worst is ProbeVerdict.DnsPoisoned or ProbeVerdict.SniFiltered)
+            && group.Worst is ProbeVerdict.DnsPoisoned or ProbeVerdict.SniFiltered
+            && group.Coverage(status).State == ProbeCoverageState.Covered)
             return new ProbeLineViewModel(Strings.GroupName(group.Group), Strings.ProbeRouteThrough, Tone.Good);
         return From(group, status);
     }

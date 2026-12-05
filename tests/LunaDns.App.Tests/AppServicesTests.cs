@@ -86,6 +86,18 @@ public sealed class AppServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task Route_check_is_not_applicable_when_the_steam_group_is_off()
+    {
+        var controller = new SelectionOnlyController { Selection = new DomainSelection { EnabledGroups = [DomainGroup.Reddit] } };
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+
+        var report = await services.CheckRouteAsync(new RouteFeatures(true, true, 18080), CancellationToken.None);
+
+        Assert.Equal(RouteVerdict.NotApplicable, report.Verdict);
+        Assert.Empty(report.Hosts);
+    }
+
+    [Fact]
     public async Task Probe_uses_controller_selection_and_falls_back_to_settings()
     {
         var daemonSide = new DomainSelection { EnabledGroups = [DomainGroup.Reddit] };

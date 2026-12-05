@@ -151,12 +151,16 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         EnableBothCommand = new AsyncCommand(EnableBothAsync, OnError);
         OpenHostsFolderCommand = new AsyncCommand(OpenHostsFolderAsync, OnError);
         _stillStuckCommands = new StillStuckCommands(EnableBothCommand, TuneCommand, OpenHostsFolderCommand, DiagnosticsCommand);
-        if (networkIdentity is not null && OpenProfiles(_services.Paths.ProfilesFile) is { } store)
+        if (networkIdentity is not null)
         {
-            _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
-                _services.LoggerFactory.CreateLogger<NetworkProfileCoordinator>());
-            _profiles.Changed += RaiseNetworkProperties;
-            RefreshSavedNetworks();
+            if (OpenProfiles(_services.Paths.ProfilesFile) is { } store)
+            {
+                _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
+                    _services.LoggerFactory.CreateLogger<NetworkProfileCoordinator>());
+                _profiles.Changed += RaiseNetworkProperties;
+                RefreshSavedNetworks();
+            }
+            // Theo dõi đổi mạng cả khi không mở được profiles.json: kết quả Kiểm tra/K1 cũ vẫn phải bỏ khi sang mạng khác.
             _watcher = new NetworkWatcher(networkIdentity, TimeProvider.System);
             _watcher.Changed += s => Dispatcher.UIThread.Post(() =>
             {
@@ -1546,6 +1550,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             NotifyTuningSettingsChanged();
             if (!result.Success) ShowMessage(result.Message ?? Strings.UnexpectedError, Tone.Error);
+            else RequestRoute(); // cách cắt gói/DoH mới: kiểm lại đường đi qua LunaDNS
         });
     }
 
@@ -1720,7 +1725,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
                 await TuneCommand.ExecuteAsync();
                 break;
             case VerdictAction.Reenable:
-                await ReenableFailedAsync();
+            case VerdictAction.Retry:
+                await RetryFailedAsync();
+                break;
+            case VerdictAction.EnableSniProxy:
+                await EnableBothCommand.ExecuteAsync(); // chỉ bật phần còn thiếu: Proxy SNI
                 break;
             case VerdictAction.StillStuck:
                 IsStillStuckOpen = !IsStillStuckOpen;
@@ -1729,10 +1738,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         }
     }
 
-    /// <summary>"Bật lại" trên thẻ Kết luận: bật lại từng tính năng đang báo lỗi qua đúng đường của công tắc (cùng xác nhận, cùng báo lỗi).</summary>
-    private async Task ReenableFailedAsync()
+    /// <summary>
+    /// "Bật lại"/"Thử lại" trên thẻ Kết luận: làm lại thao tác vừa lỗi của từng thẻ báo lỗi qua đúng đường của công tắc (cùng xác nhận,
+    /// cùng báo lỗi). ToggleAsync chọn theo trạng thái thật: tính năng đang tắt (bật lỗi, bị dừng) thì bật, còn bật (tắt lỗi) thì tắt.
+    /// </summary>
+    private async Task RetryFailedAsync()
     {
-        foreach (var card in Features.Where(f => f.HasError && !f.IsOn).ToList())
+        foreach (var card in Features.Where(f => f.HasError).ToList())
             await ToggleAsync(card);
     }
 

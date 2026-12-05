@@ -11,6 +11,7 @@ public sealed class VerdictCardTests
     private static readonly FeatureStatus Off = new(false, false, false, null, 0);
     private static readonly FeatureStatus DnsOnly = new(true, false, false, null, 0);
     private static readonly FeatureStatus BothOn = new(true, true, false, 18080, 0);
+    private static readonly FeatureStatus BothOnNoPort = new(true, true, false, null, 0);
 
     private static VerdictProbe Probe(ProbeVerdict verdict, bool networkDown = false) =>
         new(new ProbeSummary([new ProbeGroupSummary(DomainGroup.Steam, [new ProbeResult("store.steampowered.com", verdict, [], [], false)])],
@@ -157,7 +158,7 @@ public sealed class VerdictCardTests
     [Fact]
     public void Feature_error_offers_turn_back_on()
     {
-        var card = From(Probe(ProbeVerdict.SniFiltered), Route(RouteVerdict.Through), BothOn, failed: [Feature.SniProxy]);
+        var card = From(Probe(ProbeVerdict.SniFiltered), Route(RouteVerdict.Through), DnsOnly, failed: [Feature.SniProxy]);
 
         Assert.Equal("FeatureError", card.Kind.ToString());
         Assert.Equal("Cần xử lý: Proxy SNI lỗi", card.Text);
@@ -189,5 +190,69 @@ public sealed class VerdictCardTests
 
         Assert.Equal("Unreachable", card.Kind.ToString());
         Assert.Equal("StillStuck", card.Action.ToString());
+    }
+
+    [Fact]
+    public void Feature_that_failed_to_turn_off_offers_retry_not_turn_back_on()
+    {
+        // Tắt lỗi: tính năng vẫn bật. "Bật lại" sẽ không làm gì, nên nút là "Thử lại" (làm lại đúng thao tác).
+        var card = From(route: Route(RouteVerdict.Through), status: BothOn, failed: [Feature.SniProxy]);
+
+        Assert.Equal("FeatureError", card.Kind.ToString());
+        Assert.Equal("Retry", card.Action.ToString());
+        Assert.Equal("Thử lại", card.ActionText);
+    }
+
+    [Fact]
+    public void Dns_only_on_sni_filtered_network_asks_to_turn_on_sni_proxy()
+    {
+        var card = From(route: Route(RouteVerdict.NeedsSniProxy), status: DnsOnly);
+
+        Assert.Equal("Stuck", card.Kind.ToString());
+        Assert.Equal("Đã bật nhưng Steam còn kẹt: mạng lọc SNI, cần bật thêm Proxy SNI", card.Text);
+        Assert.Equal("EnableSniProxy", card.Action.ToString());
+        Assert.Equal("Bật Proxy SNI", card.ActionText);
+        Assert.True(card.ActionIsPrimary);
+    }
+
+    [Fact]
+    public void Proxy_without_port_is_unverified_not_stuck_on_not_checked()
+    {
+        var card = From(route: Route(RouteVerdict.ProxyUnverified), status: BothOnNoPort);
+
+        Assert.Equal("Unverified", card.Kind.ToString());
+        Assert.Equal("Đã bật; chưa xác minh được đường qua Proxy SNI (dịch vụ nền không báo cổng proxy)", card.Text);
+        Assert.Equal("StillStuck", card.Action.ToString());
+        Assert.Equal("Neutral", card.Tone.ToString());
+    }
+
+    [Fact]
+    public void Steam_group_off_says_so_instead_of_not_checked()
+    {
+        var card = From(route: new RouteReport(RouteVerdict.NotApplicable, []), status: DnsOnly);
+
+        Assert.Equal("SteamGroupOff", card.Kind.ToString());
+        Assert.Equal("Nhóm Steam đang tắt trong Tên miền: LunaDNS không định tuyến Steam", card.Text);
+        Assert.Equal("Warning", card.Tone.ToString());
+    }
+
+    [Fact]
+    public void Newer_route_result_beats_an_older_network_down_probe()
+    {
+        var route = Route(RouteVerdict.Through) with { CheckedAt = DateTimeOffset.UnixEpoch.AddMinutes(1) };
+
+        var card = From(Probe(ProbeVerdict.Unreachable, networkDown: true), route, BothOn);
+
+        Assert.Equal("Through", card.Kind.ToString());
+    }
+
+    [Fact]
+    public void Network_down_probe_newer_than_the_route_result_still_wins()
+    {
+        var route = Route(RouteVerdict.Through) with { CheckedAt = DateTimeOffset.UnixEpoch.AddMinutes(-1) };
+
+        var card = From(Probe(ProbeVerdict.Unreachable, networkDown: true), route, BothOn);
+
+        Assert.Equal("NetworkDown", card.Kind.ToString());
     }
 }

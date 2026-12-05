@@ -305,6 +305,10 @@
   <data name="VerdictBlockDns" xml:space="preserve"><value>DNS</value></data>
   <data name="VerdictBlockSni" xml:space="preserve"><value>lọc SNI</value></data>
   <data name="VerdictThrough" xml:space="preserve"><value>Đã thử qua LunaDNS: Steam thông</value></data>
+  <data name="VerdictProxyUnverified" xml:space="preserve"><value>Đã bật; chưa xác minh được đường qua Proxy SNI (dịch vụ nền không báo cổng proxy)</value></data>
+  <data name="VerdictSteamGroupOff" xml:space="preserve"><value>Nhóm Steam đang tắt trong Tên miền: LunaDNS không định tuyến Steam</value></data>
+  <data name="EnableSniProxyButton" xml:space="preserve"><value>Bật Proxy SNI</value></data>
+  <data name="RetryButton" xml:space="preserve"><value>Thử lại</value></data>
   <data name="VerdictStuckFormat" xml:space="preserve"><value>Đã bật nhưng Steam còn kẹt: {0}</value></data>
   <data name="VerdictFeatureErrorFormat" xml:space="preserve"><value>Cần xử lý: {0} lỗi</value></data>
   <data name="VerdictUnreachable" xml:space="preserve"><value>Không vào được Steam từ mạng này, kể cả khi né chặn</value></data>
@@ -317,6 +321,7 @@
   <data name="RouteReason_DnsNotRouted" xml:space="preserve"><value>DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)</value></data>
   <data name="RouteReason_ProxyFailed" xml:space="preserve"><value>không nối được Steam qua Proxy SNI</value></data>
   <data name="RouteReason_ProxyBusy" xml:space="preserve"><value>Proxy SNI đang quá tải</value></data>
+  <data name="RouteReason_NeedsSniProxy" xml:space="preserve"><value>mạng lọc SNI, cần bật thêm Proxy SNI</value></data>
   <data name="StillStuckTitle" xml:space="preserve"><value>Thử lần lượt:</value></data>
   <data name="StillStuckQuitSteam" xml:space="preserve"><value>Thoát hẳn Steam (chuột phải icon Steam ở khay hệ thống → Exit) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>
   <data name="StillStuckQuitSteam_Mac" xml:space="preserve"><value>Thoát hẳn Steam (menu Steam → Quit Steam, hoặc ⌘Q) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>

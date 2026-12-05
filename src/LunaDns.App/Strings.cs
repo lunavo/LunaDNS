@@ -280,6 +280,10 @@ internal static class Strings
     public static string VerdictBlockDns => Get(nameof(VerdictBlockDns));
     public static string VerdictBlockSni => Get(nameof(VerdictBlockSni));
     public static string VerdictThrough => Get(nameof(VerdictThrough));
+    public static string VerdictProxyUnverified => Get(nameof(VerdictProxyUnverified));
+    public static string VerdictSteamGroupOff => Get(nameof(VerdictSteamGroupOff));
+    public static string EnableSniProxyButton => Get(nameof(EnableSniProxyButton));
+    public static string RetryButton => Get(nameof(RetryButton));
     public static string VerdictStuckFormat => Get(nameof(VerdictStuckFormat));
     public static string VerdictFeatureErrorFormat => Get(nameof(VerdictFeatureErrorFormat));
     public static string VerdictUnreachable => Get(nameof(VerdictUnreachable));

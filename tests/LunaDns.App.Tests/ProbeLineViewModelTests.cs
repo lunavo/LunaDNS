@@ -98,4 +98,16 @@ public sealed class ProbeLineViewModelTests
 
         Assert.Equal("Bị lọc SNI · đang né bằng Proxy SNI", line.Detail);
     }
+
+    [Fact]
+    public void Steam_line_keeps_sni_wording_when_only_dns_routing_is_on()
+    {
+        // K1 Through với chỉ Định tuyến DNS không chứng minh né được lọc SNI: giữ câu thường (đang thiếu Proxy SNI).
+        var group = new ProbeGroupSummary(DomainGroup.Steam, [new ProbeResult("store.steampowered.com", ProbeVerdict.SniFiltered, [], [], false)]);
+
+        var line = ProbeLineViewModel.From(group, new FeatureStatus(true, false, false, null, 0), RouteVerdict.Through);
+
+        Assert.NotEqual("Đường gốc bị chặn, qua LunaDNS thì thông", line.Detail);
+        Assert.Equal(ProbeLineViewModel.From(group, new FeatureStatus(true, false, false, null, 0)).Detail, line.Detail);
+    }
 }

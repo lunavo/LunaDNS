@@ -20,13 +20,15 @@ The **Kiểm tra** button (it also runs by itself when the app opens) tries samp
 | Steam không bị chặn trên mạng này (Steam is not blocked on this network) | The original path works, nothing needs turning on | Vẫn không vào được? (Still can't get in?) |
 | Steam bị chặn (DNS / lọc SNI) (Steam is blocked: DNS / SNI filtering) | A measure for Steam is still off | Áp dụng đề xuất |
 | Đã thử qua LunaDNS: Steam thông (Tried through LunaDNS: Steam gets through) | A switch is on and the through-LunaDNS test passed | Vẫn không vào được? |
-| Đã bật nhưng Steam còn kẹt: *reason* (On, but Steam is still stuck) | A switch is on but the through-LunaDNS test failed (see below) | Tìm cấu hình hợp mạng |
-| Cần xử lý: *feature* lỗi (Needs attention: *feature* failed) | A feature is in error | Bật lại (Turn back on) |
+| Đã bật nhưng Steam còn kẹt: *reason* (On, but Steam is still stuck) | A switch is on but the through-LunaDNS test failed (see below) | Tìm cấu hình hợp mạng (for the SNI-filtering reason: Bật Proxy SNI, Turn on SNI proxy) |
+| Đã bật; chưa xác minh được đường qua Proxy SNI (dịch vụ nền không báo cổng proxy) (On; the path through the SNI proxy could not be verified: the background service does not report the proxy port) | macOS with an old background service: the DNS part was tested, the proxy part could not be | Vẫn không vào được? |
+| Nhóm Steam đang tắt trong Tên miền: LunaDNS không định tuyến Steam (The Steam group is off in Domains: LunaDNS does not route Steam) | A switch is on but the Steam group is not in the routed list | (none) |
+| Cần xử lý: *feature* lỗi (Needs attention: *feature* failed) | A feature is in error | Bật lại (Turn back on; turning on failed) or Thử lại (Retry; turning off failed, so it turns off again) |
 | Không vào được Steam từ mạng này, kể cả khi né chặn (Cannot reach Steam from this network even when bypassing) | Nothing left to turn on; the network may be down or the server under maintenance | Vẫn không vào được? |
 
-The "still stuck" reasons: *DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)* (DNS is not going through LunaDNS: a VPN, Tailscale or the hosts file is overriding it), *không nối được Steam qua Proxy SNI* (cannot reach Steam through the SNI proxy), or *Proxy SNI đang quá tải* (the SNI proxy is overloaded).
+The "still stuck" reasons: *DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)* (DNS is not going through LunaDNS: a VPN, Tailscale or the hosts file is overriding it), *không nối được Steam qua Proxy SNI* (cannot reach Steam through the SNI proxy), *Proxy SNI đang quá tải* (the SNI proxy is overloaded), or *mạng lọc SNI, cần bật thêm Proxy SNI* (the network filters SNI, turn on the SNI proxy too: only DNS routing is on and a plain TLS handshake is cut; the main button is then **Bật Proxy SNI**).
 
-**The "through LunaDNS" test.** When a switch is on, the app also tests the path **through LunaDNS** for the **Steam** group only (other groups do not get this test): it asks the system's DNS (when DNS routing is on) and does a TLS handshake through the local proxy (when the SNI proxy is on). It takes 8 seconds at most. It runs after a switch is turned on/off, after Apply suggestions, after Find a configuration, **after a network change**, and every time you click **Kiểm tra**; it does **not** run on a timer, and a new run cancels the one still running. The card only says "tried through LunaDNS"; it does not promise Steam will load, so open Steam for real.
+**The "through LunaDNS" test.** When a switch is on, the app also tests the path **through LunaDNS** for the **Steam** group only (other groups do not get this test): it asks the system's DNS (when DNS routing is on), does a plain TLS handshake to that IP (when the SNI proxy is off), and does a TLS handshake through the local proxy (when the SNI proxy is on). An IP that differs from the DoH server's (rotating CDN), or a DoH server that does not answer, is not treated as "DNS is not going through LunaDNS". It takes 8 seconds at most. It runs after a switch is turned on/off, after Apply suggestions, after Find a configuration, after changing the split method/DoH server, **after a network change**, and every time you click **Kiểm tra**; it does **not** run on a timer, and a new run cancels the one still running. The card only says "tried through LunaDNS"; it does not promise Steam will load, so open Steam for real.
 
 **A network change** clears the old result: the card goes back to *"Chưa kiểm tra mạng này"* until the next check.
 
@@ -43,7 +45,7 @@ Each host gets one verdict:
 | Bị lọc SNI (SNI filtered) | DNS is correct but the TLS handshake is cut | Định tuyến DNS + Proxy SNI (DNS routing + SNI proxy) |
 | Không vào được (Unreachable) | Cannot be reached even when the blocking is bypassed | none (the network may be down or the server under maintenance) |
 
-On failure there is the message *"Không chạy được kiểm tra…"* ("Could not run the check…"), with details in the log. When the through-LunaDNS test passes, the Steam line reads *"Đường gốc bị chặn, qua LunaDNS thì thông"* (original path blocked, through LunaDNS it works) instead of "Bị lọc SNI".
+On failure there is the message *"Không chạy được kiểm tra…"* ("Could not run the check…"), with details in the log. When the through-LunaDNS test passes and the measure for that kind of block is on, the Steam line reads *"Đường gốc bị chặn, qua LunaDNS thì thông"* (original path blocked, through LunaDNS it works) instead of "Bị lọc SNI".
 
 > **Note:** the original-path line still measures the original network. Read the Verdict card, then try opening Steam for real.
 
