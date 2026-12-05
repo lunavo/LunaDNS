@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Domains;
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
 using LunaDns.Core.Platform;
 using LunaDns.Core.Probing;
@@ -116,6 +117,33 @@ public sealed class DiagnosticReportTests
     [Fact]
     public void Settings_section_is_absent_when_not_provided() =>
         Assert.DoesNotContain("== Cấu hình ==", DiagnosticReport.Build(Input(), Redactor), StringComparison.Ordinal);
+
+    [Fact]
+    public void Hosts_overrides_section_lists_foreign_lines_before_the_log()
+    {
+        var overrides = new HostsOverrides(true, [new HostsOverride("steamcommunity.com", "1.2.3.4")]);
+        var report = DiagnosticReport.Build(Input() with { HostsOverrides = overrides }, Redactor);
+
+        var section = report.IndexOf("== Dòng hosts lạ cho tên miền đang định tuyến ==", StringComparison.Ordinal);
+        Assert.True(section > report.IndexOf("== Dòng hosts có # LunaDNS ==", StringComparison.Ordinal));
+        Assert.True(section < report.IndexOf("== 200 dòng log cuối ==", StringComparison.Ordinal));
+        Assert.Contains("File hosts có 1 dòng do phần mềm khác thêm", report, StringComparison.Ordinal);
+        Assert.Contains("1.2.3.4 steamcommunity.com", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hosts_overrides_section_says_none_or_unreadable()
+    {
+        var none = DiagnosticReport.Build(Input() with { HostsOverrides = HostsOverrides.None }, Redactor);
+        var bad = DiagnosticReport.Build(Input() with { HostsOverrides = HostsOverrides.Unreadable }, Redactor);
+
+        Assert.Contains("hosts lạ cho tên miền đang định tuyến ==" + Environment.NewLine + "(không có)", none, StringComparison.Ordinal);
+        Assert.Contains("(không đọc được file hosts)", bad, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_hosts_overrides_means_no_section() =>
+        Assert.DoesNotContain("hosts lạ", DiagnosticReport.Build(Input(), Redactor), StringComparison.Ordinal);
 
     [Fact]
     public void Missing_probe_says_not_run() =>

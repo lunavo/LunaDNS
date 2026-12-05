@@ -4,6 +4,7 @@ using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
 using LunaDns.Platform.MacOS;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LunaDns.App.MacOS;
 
@@ -42,6 +43,9 @@ internal sealed class MacReportDiagnostics(MacNetworkConfigurator configurator, 
     public IReadOnlyList<string> MarkedHostsLines() => Read(() =>
         [.. Encoding.UTF8.GetString(configurator.Hosts.Read()).Split('\n')
             .Where(line => line.Contains(HostsEditor.Marker, StringComparison.Ordinal))]);
+
+    public HostsOverrides HostsOverrides(IEnumerable<string> domains) =>
+        new HostsOverrideReader(configurator.Hosts.Read, NullLogger.Instance).Read(domains);
 
     private static IReadOnlyList<string> Read(Func<IReadOnlyList<string>> read)
     {

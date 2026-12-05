@@ -1,4 +1,5 @@
 using LunaDns.Core.Diagnostics;
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
 using LunaDns.Core.Probing;
 using LunaDns.Platform.Windows.Diagnostics;
@@ -18,6 +19,8 @@ internal sealed class WindowsReportDiagnostics(WindowsDiagnostics diagnostics, s
     public string ProxyLine() => diagnostics.AutoConfigLine();
 
     public IReadOnlyList<string> MarkedHostsLines() => diagnostics.MarkedHostsLines();
+
+    public HostsOverrides HostsOverrides(IEnumerable<string> domains) => diagnostics.HostsOverrides(domains);
 }
 
 internal static partial class ReportWriter

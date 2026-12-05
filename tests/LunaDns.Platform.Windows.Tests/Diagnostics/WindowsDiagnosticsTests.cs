@@ -98,6 +98,30 @@ public sealed class WindowsDiagnosticsTests : IDisposable
     }
 
     [WindowsFact]
+    public void Hosts_overrides_ignore_lunadns_lines_and_other_domains()
+    {
+        File.WriteAllText(_dir.PathOf("hosts"),
+            "127.0.0.1 store.steampowered.com # LunaDNS\r\n23.1.2.3 steamcommunity.com\r\n9.9.9.9 example.com\r\n", Encoding.UTF8);
+
+        var result = _diagnostics.HostsOverrides(["steampowered.com", "steamcommunity.com"]);
+
+        Assert.True(result.Readable);
+        Assert.Equal([new LunaDns.Core.Hosts.HostsOverride("steamcommunity.com", "23.1.2.3")], result.Entries);
+    }
+
+    [WindowsFact]
+    public void Hosts_overrides_missing_file_is_unreadable_not_thrown() =>
+        Assert.False(_diagnostics.HostsOverrides(["steamcommunity.com"]).Readable);
+
+    [WindowsFact]
+    public void Hosts_overrides_utf16_file_is_unreadable()
+    {
+        File.WriteAllText(_dir.PathOf("hosts"), "1.2.3.4 steamcommunity.com\r\n", Encoding.Unicode);
+
+        Assert.False(_diagnostics.HostsOverrides(["steamcommunity.com"]).Readable);
+    }
+
+    [WindowsFact]
     public void Missing_hosts_file_becomes_one_line()
     {
         var line = Assert.Single(_diagnostics.MarkedHostsLines());
