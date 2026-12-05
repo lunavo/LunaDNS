@@ -130,10 +130,9 @@ public sealed partial class DaemonCommands
             var result = await features.ReapplyAsync(FeatureDomains.Routed(wanted, catalog), cancellationToken).ConfigureAwait(false);
             if (!result.Success)
                 return Ok() with { Ok = false, Error = result.Error.ToString(), Message = DescribeReapply(result) };
-            var updated = _settings.Current with { Domains = wanted };
             try
             {
-                _settings.Save(updated);
+                _settings.Update(s => s with { Domains = wanted }); // E4: khoá chung với các lệnh ghi settings khác
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -176,7 +175,7 @@ public sealed partial class DaemonCommands
     private async Task<DaemonResponse> SetDomainListEnabledAsync(bool? enabled, CancellationToken cancellationToken)
     {
         if (enabled is not { } value) return Refused("Thiếu giá trị công tắc.");
-        var result = await _domainList.SetEnabledAsync(value, () => _settings.Save(_settings.Current with { DomainListUpdates = value }),
+        var result = await _domainList.SetEnabledAsync(value, () => _settings.Update(s => s with { DomainListUpdates = value }),
             cancellationToken).ConfigureAwait(false);
         return Ok() with { Ok = result.Success, DomainListResult = DaemonDomainListResult.From(result), DomainList = DaemonDomainList.From(_domainList.State) };
     }
@@ -191,11 +190,14 @@ public sealed partial class DaemonCommands
     /// <summary>
     /// D3. Không tin dữ liệu từ giao diện: kiểm, đặt tạm settings mới để dịch vụ khởi động lại đọc được, chạy lại, rồi mới ghi file.
     /// Chạy lại hay ghi file lỗi thì đặt lại settings cũ và chạy lại lần nữa.
+    /// E4: giữ khoá của SettingsHolder suốt lượt, để lệnh ghi settings song song (bật/tắt ghi wanted, set-auto-resume…) không
+    /// lưu bản đặt tạm, rồi bị lần lưu (hay lần đặt lại) của lượt này xoá mất trường vừa ghi.
     /// </summary>
     private async Task<DaemonResponse> SetTuningAsync(DaemonTuning? wanted, CancellationToken cancellationToken)
     {
         if (wanted is null) return Refused("Thiếu cấu hình cắt gói.");
         if (DescribeTuning(wanted) is { } error) return Refused(error);
+        using var held = await _settings.LockAsync(cancellationToken).ConfigureAwait(false);
         var previous = _settings.Current;
         var updated = previous.WithTuning(wanted.Doh, wanted.ToCandidate());
         _settings.Current = updated;

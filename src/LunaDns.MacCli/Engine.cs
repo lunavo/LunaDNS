@@ -39,7 +39,7 @@ internal sealed class Engine : IAsyncDisposable
         Features = new FeatureSet(Journal, new SystemChanges(Journal, configurator), services,
             () => Settings.Current.Tuning(), logger: loggers.CreateLogger<FeatureSet>(),
             routedDomains: FeatureDomains.Routed(Settings.Current.Domains, DomainList.Catalog));
-        Resumer = new FeatureResumer(Features, () => Settings.Current, Settings.Save, logger: loggers.CreateLogger<FeatureResumer>());
+        Resumer = new FeatureResumer(Features, () => Settings.Current, Settings.Update, logger: loggers.CreateLogger<FeatureResumer>());
     }
 
     public MacPaths Paths { get; }
