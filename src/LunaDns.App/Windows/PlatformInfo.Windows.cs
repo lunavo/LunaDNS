@@ -11,6 +11,8 @@ internal static partial class PlatformInfo
 
     public static partial bool HasAdvancedSettings() => true;
 
+    public static partial bool SupportsCustomDoh() => true;
+
     public static partial IPlatformDiagnostics CreateDiagnostics(AppServices services)
     {
         ArgumentNullException.ThrowIfNull(services);
