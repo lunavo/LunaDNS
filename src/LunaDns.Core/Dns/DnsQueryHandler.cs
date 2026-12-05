@@ -8,7 +8,7 @@ namespace LunaDns.Core.Dns;
 public sealed partial class DnsQueryHandler
 {
     private readonly IReadOnlyList<string> _domains;
-    private readonly IDnsUpstream _upstream;
+    private volatile IDnsUpstream _upstream;
     private readonly DnsCache _cache;
     private readonly InFlightQueries _inFlight;
     private readonly ILogger _logger;
@@ -25,6 +25,19 @@ public sealed partial class DnsQueryHandler
         _cache = cache;
         _inFlight = inFlight ?? new InFlightQueries();
         _logger = (ILogger?)logger ?? NullLogger.Instance;
+    }
+
+    /// <summary>
+    /// D1: đổi máy DoH khi stub đang chạy. Xoá cache và truy vấn đang bay để câu kế tiếp đi tới upstream mới;
+    /// trả upstream cũ để người gọi dispose khi truy vấn đang bay xong.
+    /// </summary>
+    public IDnsUpstream SwapUpstream(IDnsUpstream next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        var previous = Interlocked.Exchange(ref _upstream, next);
+        _cache.Clear();
+        _inFlight.Clear();
+        return previous;
     }
 
     /// <summary>Response để gửi lại client, hoặc null khi phải im lặng (gói ngắn hơn header, hoặc là response lạc vào).</summary>
@@ -44,9 +57,10 @@ public sealed partial class DnsQueryHandler
         if (!_cache.TryGet(query.Question, query.Id, out var response))
         {
             byte[] fresh;
+            var upstream = _upstream;
             try
             {
-                fresh = await _inFlight.RunAsync(query.Question, () => _upstream.QueryAsync(packet, CancellationToken.None), cancellationToken)
+                fresh = await _inFlight.RunAsync(query.Question, () => upstream.QueryAsync(packet, CancellationToken.None), cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

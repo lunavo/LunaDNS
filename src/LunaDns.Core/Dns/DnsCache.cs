@@ -27,6 +27,12 @@ public sealed class DnsCache
         }
     }
 
+    /// <summary>D1: bỏ mọi câu trả lời đã nhớ (đổi máy DoH thì câu cũ không còn đáng tin).</summary>
+    public void Clear()
+    {
+        lock (_gate) _entries.Clear();
+    }
+
     public void Store(DnsQuestion question, ReadOnlySpan<byte> response)
     {
         var ttl = DnsWire.GetMinTtl(response);

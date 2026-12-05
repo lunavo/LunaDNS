@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Features;
+using LunaDns.Core.Tests.Dns;
 
 namespace LunaDns.Core.Tests.Features;
 
@@ -62,5 +63,62 @@ public sealed class CoreFeatureServicesTests
         await forwarder.DisposeAsync();
 
         await forwarder.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    [Fact]
+    public async Task Dns_stub_swaps_doh_live_on_same_port_and_retires_old_client()
+    {
+        var port = FreePort();
+        var servers = DohServer.Defaults;
+        var created = new List<(DohClient Client, FakeHttpHandler Handler)>();
+        var services = new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, port),
+            dohFactory: s =>
+            {
+                var handler = new FakeHttpHandler((request, _) =>
+                {
+                    return Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300)));
+                });
+                var client = new DohClient(handler, s);
+                created.Add((client, handler));
+                return client;
+            });
+        var stub = services.StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+        try
+        {
+            await AskAsync(port);
+            Assert.Single(created);
+            Assert.Single(created[0].Handler.Requests);
+
+            servers = [DohServer.Quad9];
+            Assert.True(stub.TryApplyTuning(FeatureTuning.Default));
+            var answer = await AskAsync(port);
+
+            Assert.Equal(DnsRcode.NoError, DnsWire.ReadRcode(answer));
+            Assert.Equal(2, created.Count);
+            Assert.Single(created[0].Handler.Requests); // truy vấn kế tiếp không còn tới client cũ (cache cũng đã xoá)
+            Assert.Single(created[1].Handler.Requests);
+            Assert.False(stub.Completion.IsCompleted);
+        }
+        finally
+        {
+            await stub.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Sni_proxy_applies_tuning_live_on_same_port()
+    {
+        var port = FreePort();
+        await using var proxy = Create().StartSniProxy(FeatureDomains.Routed(new DomainSelection()), port, FeatureTuning.Default);
+
+        Assert.True(proxy.TryApplyTuning(new FeatureTuning(new LunaDns.Core.Tls.HelloSplit(LunaDns.Core.Tls.SplitMode.MidSni), TimeSpan.FromMilliseconds(3))));
+
+        Assert.Equal(port, proxy.Port);
+    }
+
+    private static async Task<byte[]> AskAsync(int port)
+    {
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        await udp.SendAsync(TestDnsMessage.Query("store.steampowered.com"), new IPEndPoint(IPAddress.Loopback, port));
+        return (await udp.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5))).Buffer;
     }
 }

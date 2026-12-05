@@ -116,16 +116,53 @@ public sealed partial class FeatureSet : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var active = Enum.GetValues<Feature>().Where(_running.ContainsKey).ToList();
-            var failure = await RestartAsync(active).ConfigureAwait(false);
-            if (failure is null) return new ReapplyResult(true, false);
-            LogReapplyTuningFailed(_logger, failure.Feature, failure.Error);
-            if (restore is null) return new ReapplyResult(false, false, failure.Error);
+            return await ReapplyTuningCoreAsync(restore).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
-            restore();
-            var restoreFailure = await RestartAsync(active).ConfigureAwait(false);
-            if (restoreFailure is not null) LogReapplyRestoreFailed(_logger, restoreFailure.Feature, restoreFailure.Error);
-            return new ReapplyResult(false, restoreFailure is null, failure.Error);
+    private async Task<ReapplyResult> ReapplyTuningCoreAsync(Action? restore)
+    {
+        var active = Enum.GetValues<Feature>().Where(_running.ContainsKey).ToList();
+        var failure = await RestartAsync(active).ConfigureAwait(false);
+        if (failure is null) return new ReapplyResult(true, false);
+        LogReapplyTuningFailed(_logger, failure.Feature, failure.Error);
+        if (restore is null) return new ReapplyResult(false, false, failure.Error);
+
+        restore();
+        var restoreFailure = await RestartAsync(active).ConfigureAwait(false);
+        if (restoreFailure is not null) LogReapplyRestoreFailed(_logger, restoreFailure.Feature, restoreFailure.Error);
+        return new ReapplyResult(false, restoreFailure is null, failure.Error);
+    }
+
+    /// <summary>
+    /// D1: áp tuning và máy DoH mới cho mọi tính năng đang bật mà KHÔNG khởi động lại (kết nối đang mở giữ nguyên, cổng giữ nguyên).
+    /// Dịch vụ nào không hỗ trợ áp nóng thì cả lượt rơi về <see cref="ReapplyTuningAsync"/> (cùng cổng, cùng <paramref name="restore"/>).
+    /// </summary>
+    public async Task<ReapplyResult> ApplyTuningLiveAsync(Action? restore = null, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var tuning = _tuning();
+            var unsupported = false;
+            foreach (var running in _running.Values)
+            {
+                try
+                {
+                    if (running.Service.TryApplyTuning(tuning)) continue;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogLiveTuningFailed(_logger, ex);
+                }
+                unsupported = true;
+            }
+            if (!unsupported) return new ReapplyResult(true, false);
+            return await ReapplyTuningCoreAsync(restore).ConfigureAwait(false);
         }
         finally
         {
@@ -430,4 +467,7 @@ public sealed partial class FeatureSet : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Không chạy lại được {Feature} với cấu hình cắt gói mới ({Error})")]
     private static partial void LogReapplyTuningFailed(ILogger logger, Feature feature, FeatureError error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Áp tuning nóng lỗi ở một dịch vụ, rơi về khởi động lại")]
+    private static partial void LogLiveTuningFailed(ILogger logger, Exception exception);
 }

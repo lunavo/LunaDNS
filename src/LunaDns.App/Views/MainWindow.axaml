@@ -251,7 +251,6 @@
             <Button Command="{Binding SaveCustomDohCommand}" Content="{x:Static app:Strings.DohCustomSave}" />
             <TextBlock Classes="secondary" Text="{Binding CustomDohStatus}" TextWrapping="Wrap" />
           </StackPanel>
-          <TextBlock Classes="secondary" Text="{x:Static app:Strings.AdvancedHint}" TextWrapping="Wrap" />
         </StackPanel>
       </Expander>
 

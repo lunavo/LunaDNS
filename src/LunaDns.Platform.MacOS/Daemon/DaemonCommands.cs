@@ -200,7 +200,7 @@ public sealed partial class DaemonCommands
         var updated = previous.WithTuning(wanted.Doh, wanted.ToCandidate());
         _settings.Current = updated;
         // Lỗi thì FeatureSet đặt lại settings cũ và bật lại đúng các tính năng đã chạy trước đó, trong cùng một lượt giữ cổng.
-        var result = await features.ReapplyTuningAsync(() => _settings.Current = previous, cancellationToken).ConfigureAwait(false);
+        var result = await features.ApplyTuningLiveAsync(() => _settings.Current = previous, cancellationToken).ConfigureAwait(false);
         if (!result.Success)
         {
             var restored = result.PreviousRestored;
@@ -234,7 +234,7 @@ public sealed partial class DaemonCommands
     private async Task<bool> RestoreTuningAsync(AppSettings previous)
     {
         _settings.Current = previous;
-        return (await features.ReapplyTuningAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false)).Success;
+        return (await features.ApplyTuningLiveAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false)).Success;
     }
 
     /// <summary>macOS không có ô Tự nhập DoH, nên không nhận Custom.</summary>

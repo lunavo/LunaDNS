@@ -28,6 +28,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
     private readonly Socket _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _slots = new(MaxConnections);
+    private volatile Tuning _tuning;
     private Task _loop = Task.CompletedTask;
     private int _active;
     /// <summary>Chỉ cho test: gọi trước mỗi lần chờ kết nối; ném ra thì vòng nghe coi như socket lỗi.</summary>
@@ -39,6 +40,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
         _options = options;
         _connector = connector;
         _logger = logger;
+        _tuning = new Tuning(options.Split, options.SplitDelay);
         LocalEndPoint = (IPEndPoint)listener.LocalEndPoint!;
     }
 
@@ -48,6 +50,17 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     /// <summary>Xong khi vòng nghe dừng; faulted nếu socket lỗi bất ngờ. Watchdog của FeatureSet chờ task này.</summary>
     public Task Completion => _loop;
+
+    /// <summary>D1: như <see cref="SplitProxy.UpdateTuning"/>: chỉ kết nối mới dùng giá trị mới.</summary>
+    public void UpdateTuning(HelloSplit split, TimeSpan delay)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        if (delay < TimeSpan.Zero || delay > SplitWriter.MaxDelay)
+            throw new ArgumentException("Độ trễ cắt gói phải nằm trong khoảng 0–20 ms.", nameof(delay));
+        _tuning = new Tuning(split, delay);
+    }
+
+    private sealed record Tuning(HelloSplit Split, TimeSpan Delay);
 
     public static SniForwarder Start(IPEndPoint endPoint, SniForwarderOptions options, IUpstreamConnector connector, ILogger<SniForwarder>? logger = null)
     {
@@ -187,6 +200,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
     private async Task ForwardAsync(NetworkStream client, string host, byte[] buffer, int count, int recordLength)
     {
+        var tuning = _tuning;
         Stream upstream;
         try
         {
@@ -202,7 +216,7 @@ public sealed partial class SniForwarder : IAsyncDisposable
 
         try
         {
-            await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, count, recordLength, _options.Split, _options.SplitDelay, _stop.Token).ConfigureAwait(false);
+            await TlsTunnel.WriteFirstRecordAsync(upstream, buffer, count, recordLength, tuning.Split, tuning.Delay, _stop.Token).ConfigureAwait(false);
             var ended = await TlsTunnel.RelayAsync(client, upstream, _stop.Token).ConfigureAwait(false);
             if (ended is not null) LogRelayEnded(_logger, ended);
         }

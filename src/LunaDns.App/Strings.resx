@@ -17,6 +17,7 @@
   <data name="ProbeCoveredFormat" xml:space="preserve"><value>đang né bằng {0}</value></data>
   <data name="ProbeMissingFormat" xml:space="preserve"><value>còn thiếu {0}</value></data>
   <data name="AllOk" xml:space="preserve"><value>Không thấy bị chặn. Không cần bật gì.</value></data>
+  <data name="NetworkDownLine" xml:space="preserve"><value>Mạng chưa thông (cần đăng nhập Wi-Fi?)</value></data>
   <data name="UnreachableHint" xml:space="preserve"><value>Một số máy chủ không vào được kể cả khi né chặn. Có thể mạng đang lỗi hoặc máy chủ đang bảo trì.</value></data>
   <data name="ApplyRecommendedButton" xml:space="preserve"><value>Áp dụng đề xuất</value></data>
   <data name="TuneButton" xml:space="preserve"><value>Tìm cấu hình hợp mạng</value></data>
@@ -76,7 +77,6 @@
   <data name="DisableAllButton" xml:space="preserve"><value>Tắt hết &amp; khôi phục</value></data>
   <data name="DisableAllDone" xml:space="preserve"><value>Đã tắt hết và trả lại cấu hình mạng như trước.</value></data>
   <data name="AdvancedHeader" xml:space="preserve"><value>Nâng cao</value></data>
-  <data name="AdvancedHint" xml:space="preserve"><value>Thay đổi có hiệu lực ở lần bật tính năng kế tiếp.</value></data>
   <data name="SplitModeLabel" xml:space="preserve"><value>Điểm cắt gói</value></data>
   <data name="SplitModeFirstByte" xml:space="preserve"><value>Sau byte đầu tiên (mặc định)</value></data>
   <data name="SplitModeMidSni" xml:space="preserve"><value>Giữa tên miền (SNI)</value></data>

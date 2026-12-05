@@ -10,4 +10,10 @@ public interface IRunningService : IAsyncDisposable
 
     /// <summary>Máy DoH trả lời gần nhất của dịch vụ này (F4); null khi chưa biết hoặc dịch vụ không dùng DoH.</summary>
     DohActivity? Doh => null;
+
+    /// <summary>
+    /// D1: áp tuning (điểm cắt, độ trễ) và máy DoH hiện hành mà không dừng dịch vụ. false = dịch vụ không hỗ trợ,
+    /// người gọi rơi về khởi động lại.
+    /// </summary>
+    bool TryApplyTuning(FeatureTuning tuning) => false;
 }
