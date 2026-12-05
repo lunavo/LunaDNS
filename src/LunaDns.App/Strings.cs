@@ -289,6 +289,13 @@ internal static class Strings
     public static string DetailsHeader => Get(nameof(DetailsHeader));
     public static string StillStuckButton => Get(nameof(StillStuckButton));
     public static string ProbeRouteThrough => Get(nameof(ProbeRouteThrough));
+    public static string StillStuckTitle => Get(nameof(StillStuckTitle));
+    public static string StillStuckQuitSteam => Get(nameof(StillStuckQuitSteam));
+    public static string StillStuckEnableBoth => Get(nameof(StillStuckEnableBoth));
+    public static string StillStuckEnableBothButton => Get(nameof(StillStuckEnableBothButton));
+    public static string StillStuckTune => Get(nameof(StillStuckTune));
+    public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
+    public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";

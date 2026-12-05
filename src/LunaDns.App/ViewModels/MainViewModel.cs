@@ -85,6 +85,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private bool _checking;
     private VerdictCard _verdict;
     private bool _isStillStuckOpen;
+    private IReadOnlyList<StillStuckItem> _stillStuckItems = [];
+    private readonly FeatureEnabler _enabler;
+    private readonly StillStuckCommands _stillStuckCommands;
 
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
@@ -102,6 +105,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _verdict = VerdictCard.From(null, null, new VerdictStatus(services.Features.Status, []), null);
         _prompts = prompts;
         _shell = shell;
+        _enabler = new FeatureEnabler((feature, allowOverride) => Task.Run(() => _services.Features.EnableAsync(feature, allowOverride)),
+            prompts.ConfirmAsync);
         _maintenance = new Maintenance(prompts, shell, autostart);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
             () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners);
@@ -140,6 +145,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ToggleRememberPerNetworkCommand = new AsyncCommand(ToggleRememberPerNetworkAsync, OnError);
         ClearNetworkProfilesCommand = new AsyncCommand(ClearNetworkProfilesAsync, OnError);
         VerdictActionCommand = new AsyncCommand(RunVerdictActionAsync, OnError);
+        EnableBothCommand = new AsyncCommand(EnableBothAsync, OnError);
+        OpenHostsFolderCommand = new AsyncCommand(OpenHostsFolderAsync, OnError);
+        _stillStuckCommands = new StillStuckCommands(EnableBothCommand, TuneCommand, OpenHostsFolderCommand, DiagnosticsCommand);
         if (networkIdentity is not null && OpenProfiles(_services.Paths.ProfilesFile) is { } store)
         {
             _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
@@ -388,8 +396,25 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     public bool IsStillStuckOpen
     {
         get => _isStillStuckOpen;
-        private set => SetProperty(ref _isStillStuckOpen, value);
+        private set
+        {
+            if (value) RefreshStillStuck();
+            SetProperty(ref _isStillStuckOpen, value);
+        }
     }
+
+    /// <summary>K4: các dòng của bảng "Vẫn không vào được?" (thoát Steam, Bật cả hai, dò cấu hình, file hosts, chẩn đoán).</summary>
+    public IReadOnlyList<StillStuckItem> StillStuckItems
+    {
+        get => _stillStuckItems;
+        private set => SetProperty(ref _stillStuckItems, value);
+    }
+
+    /// <summary>K4 (2): bật cả Định tuyến DNS và Proxy SNI qua đúng đường của công tắc.</summary>
+    public AsyncCommand EnableBothCommand { get; }
+
+    /// <summary>K5: mở thư mục chứa file hosts để người dùng tự sửa; LunaDNS không động vào dòng của người khác.</summary>
+    public AsyncCommand OpenHostsFolderCommand { get; }
 
     public OverallState Overall
     {
@@ -983,11 +1008,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         }
         foreach (var card in Features) card.SetError(string.Empty);
         _profiles?.OnTuneSucceeded(doh, candidate);
-        var pending = result.Remedies & ~_services.Features.Status.Remedies;
-        var failures = new List<string?>();
-        if (pending.HasFlag(ProbeRemedies.DnsRouting)) failures.Add(Failure(await EnableAsync(Feature.DnsRouting)));
-        if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
-        ShowFailures(failures);
+        var enabled = await _enabler.EnableMissingAsync(result.Remedies, _services.Features.Status);
+        ShowFailures(enabled.Select(Failure));
         TuneStatus = TuneText.WithSkipped(unchanged ? Strings.TuneNoChange : TuneText.Chosen(doh, candidate), result.SkippedHosts);
         RequestRoute();
     });
@@ -1004,15 +1026,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         RequestRoute();
     });
 
-    /// <summary>NeedsProxyOverride: hỏi người dùng rồi bật lại với allowProxyOverride. Bấm Huỷ thì coi như Unchanged.</summary>
-    private async Task<FeatureResult> EnableAsync(Feature feature)
-    {
-        var result = await Task.Run(() => _services.Features.EnableAsync(feature));
-        if (result.Outcome != FeatureOutcome.NeedsProxyOverride) return result;
-        if (!await _prompts.ConfirmAsync(Strings.ProxyOverrideTitle, Strings.ProxyOverrideText))
-            return result with { Outcome = FeatureOutcome.Unchanged };
-        return await Task.Run(() => _services.Features.EnableAsync(feature, allowProxyOverride: true));
-    }
+    /// <summary>NeedsProxyOverride: hỏi người dùng rồi bật lại với allowProxyOverride (xem <see cref="FeatureEnabler"/>).</summary>
+    private Task<FeatureResult> EnableAsync(Feature feature) => _enabler.EnableAsync(feature);
 
     private async Task CheckAsync()
     {
@@ -1183,12 +1198,33 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             return;
         }
         foreach (var card in Features) card.SetError(string.Empty);
-        var failures = new List<string?>();
-        if (pending.HasFlag(ProbeRemedies.DnsRouting)) failures.Add(Failure(await EnableAsync(Feature.DnsRouting)));
-        if (pending.HasFlag(ProbeRemedies.SniProxy)) failures.Add(Failure(await EnableAsync(Feature.SniProxy)));
-        ShowFailures(failures);
+        var enabled = await _enabler.EnableMissingAsync(pending, _services.Features.Status);
+        ShowFailures(enabled.Select(Failure));
         RequestRoute();
     });
+
+    /// <summary>K4 (2) "Bật cả hai": Steam có thể bị chặn ở chỗ Kiểm tra không đo, nên bật cả hai dù Kiểm tra báo thông.</summary>
+    private Task EnableBothAsync() => RunBusyAsync(Features, async () =>
+    {
+        foreach (var card in Features) card.SetError(string.Empty);
+        _carried = WantedFeatures.None;
+        var enabled = await _enabler.EnableMissingAsync(ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy, _services.Features.Status);
+        ShowFailures(enabled.Select(Failure));
+        RequestRoute();
+    });
+
+    private Task OpenHostsFolderAsync()
+    {
+        try
+        {
+            _shell.OpenFolder(PlatformInfo.HostsFolder());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            ShowMessage(Strings.Format(nameof(Strings.OpenFolderFailedFormat), ex.Message), Tone.Error);
+        }
+        return Task.CompletedTask;
+    }
 
     /// <summary>"Tắt hết &amp; khôi phục" (spec 4.8): tắt mọi tính năng, app vẫn chạy.</summary>
     private Task DisableAllAsync() => RunBusyAsync(Features, async () =>
@@ -1591,7 +1627,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var probe = _summary is null ? null : new VerdictProbe(_summary, _networkDown);
         var failed = Features.Where(f => f.HasError).Select(f => f.Feature).ToList();
         Verdict = VerdictCard.From(probe, _route.For(status), new VerdictStatus(status, failed), CurrentBusy());
+        if (Verdict.Action != VerdictAction.StillStuck) IsStillStuckOpen = false;
+        else if (IsStillStuckOpen) RefreshStillStuck();
     }
+
+    private void RefreshStillStuck() =>
+        StillStuckItems = StillStuckChecklist.Build(_services.Features.Status, hostsWarning: null, _stillStuckCommands);
 
     private VerdictBusy? CurrentBusy()
     {

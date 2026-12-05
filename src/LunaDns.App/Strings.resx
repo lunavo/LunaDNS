@@ -317,4 +317,12 @@
   <data name="RouteReason_DnsNotRouted" xml:space="preserve"><value>DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)</value></data>
   <data name="RouteReason_ProxyFailed" xml:space="preserve"><value>không nối được Steam qua Proxy SNI</value></data>
   <data name="RouteReason_ProxyBusy" xml:space="preserve"><value>Proxy SNI đang quá tải</value></data>
+  <data name="StillStuckTitle" xml:space="preserve"><value>Thử lần lượt:</value></data>
+  <data name="StillStuckQuitSteam" xml:space="preserve"><value>Thoát hẳn Steam (chuột phải icon Steam ở khay hệ thống → Exit) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>
+  <data name="StillStuckQuitSteam_Mac" xml:space="preserve"><value>Thoát hẳn Steam (menu Steam → Quit Steam, hoặc ⌘Q) rồi mở lại: Steam đang chạy giữ kết nối cũ.</value></data>
+  <data name="StillStuckEnableBoth" xml:space="preserve"><value>Bật cả Định tuyến DNS và Proxy SNI: Steam có thể bị chặn ở chỗ Kiểm tra không đo (máy chủ CM, IPv6).</value></data>
+  <data name="StillStuckEnableBothButton" xml:space="preserve"><value>Bật cả hai</value></data>
+  <data name="StillStuckTune" xml:space="preserve"><value>Tìm cấu hình hợp với mạng này (máy DoH và cách cắt gói).</value></data>
+  <data name="StillStuckDiagnostics" xml:space="preserve"><value>Vẫn kẹt: tạo báo cáo chẩn đoán rồi gửi kèm khi hỏi hỗ trợ.</value></data>
+  <data name="OpenHostsFolder" xml:space="preserve"><value>Mở thư mục hosts</value></data>
 </root>

@@ -34,4 +34,6 @@ internal static partial class PlatformInfo
     }
 
     public static partial INetworkIdentity CreateNetworkIdentity() => new MacNetworkIdentity(new ProcessRunner());
+
+    public static partial string HostsFolder() => "/etc"; // thư mục của UnixHostsFileStore.DefaultPath
 }

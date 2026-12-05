@@ -211,6 +211,23 @@
                   IsVisible="{Binding Verdict.HasAction}" HorizontalAlignment="Left">
             <TextBlock Text="{Binding Verdict.ActionText}" />
           </Button>
+          <!-- K4: "Vẫn không vào được?" — mỗi dòng một việc, nút trỏ về lệnh của VM -->
+          <Border IsVisible="{Binding IsStillStuckOpen}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="section" Text="{x:Static app:Strings.StillStuckTitle}" />
+              <ItemsControl ItemsSource="{Binding StillStuckItems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StillStuckItem">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasAction}"
+                              Command="{Binding Command}" Content="{Binding ActionText}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
           <Expander HorizontalAlignment="Stretch">
             <Expander.Header>
               <TextBlock Text="{x:Static app:Strings.DetailsHeader}" />
