@@ -8,7 +8,7 @@ internal sealed class WindowsAutostart(IAutostartTaskStore store, string exePath
     public AutostartState Get() => store.ReadExe() switch
     {
         null => AutostartState.Off,
-        var registered when string.Equals(registered, exePath, StringComparison.OrdinalIgnoreCase) => AutostartState.On,
+        var registered when AutostartTaskDefinition.SameExe(registered, exePath) => AutostartState.On,
         _ => AutostartState.StalePath,
     };
 

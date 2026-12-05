@@ -23,6 +23,14 @@ public sealed class WindowsAutostartTests
     }
 
     [Fact]
+    public void Task_read_back_with_question_marks_for_non_ascii_characters_is_on()
+    {
+        _store.RegisteredExe = @"C:\Users\L?u V?\LunaDNS\LunaDNS.exe";
+
+        Assert.Equal(AutostartState.On, Create(@"C:\Users\Lưu Võ\LunaDNS\LunaDNS.exe").Get());
+    }
+
+    [Fact]
     public void Task_pointing_at_another_exe_is_stale()
     {
         _store.RegisteredExe = @"D:\old\LunaDNS.exe";

@@ -56,6 +56,33 @@ public sealed class AutostartTaskDefinitionTests
     }
 
     [Fact]
+    public void Runs_at_normal_process_priority_not_the_task_scheduler_default_below_normal()
+    {
+        Assert.Equal("4", Root().Element(Ns + "Settings")!.Element(Ns + "Priority")!.Value);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\LunaDNS\LunaDNS.exe", @"C:\Program Files\LunaDNS\LunaDNS.exe")]
+    [InlineData(@"c:\program files\lunadns\lunadns.exe", @"C:\Program Files\LunaDNS\LunaDNS.exe")]
+    [InlineData(@"C:\Users\L?u V?\LunaDNS\LunaDNS.exe", @"C:\Users\Lưu Võ\LunaDNS\LunaDNS.exe")] // stdout schtasks theo code page OEM
+    [InlineData(@"C:\Games\?\LunaDNS.exe", @"C:\Games\😀\LunaDNS.exe")] // cặp surrogate có thể thành một dấu ?
+    [InlineData(@"C:\Games\??\LunaDNS.exe", @"C:\Games\😀\LunaDNS.exe")]
+    public void Registered_exe_matches_with_question_marks_standing_for_any_character(string registered, string exe)
+    {
+        Assert.True(AutostartTaskDefinition.SameExe(registered, exe));
+    }
+
+    [Theory]
+    [InlineData(@"D:\old\LunaDNS.exe", @"C:\Program Files\LunaDNS\LunaDNS.exe")]
+    [InlineData(@"C:\Users\L?u\LunaDNS.exe", @"C:\Users\Lưu Võ\LunaDNS.exe")]
+    [InlineData(@"C:\Users\L?u V?\LunaDNS.exe", @"C:\Users\Lưu\LunaDNS.exe")]
+    [InlineData(@"C:\LunaDNS.exe", @"C:\Luna?.exe")] // dấu ? chỉ là ký tự đại diện ở bản đọc được
+    public void Different_exe_does_not_match(string registered, string exe)
+    {
+        Assert.False(AutostartTaskDefinition.SameExe(registered, exe));
+    }
+
+    [Fact]
     public void Executes_quoted_exe_minimized()
     {
         var exec = Root().Element(Ns + "Actions")!.Element(Ns + "Exec")!;

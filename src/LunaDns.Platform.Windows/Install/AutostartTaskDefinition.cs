@@ -38,6 +38,8 @@ public static class AutostartTaskDefinition
                 new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
                 new XElement(Ns + "StopIfGoingOnBatteries", "false"),
                 new XElement(Ns + "ExecutionTimeLimit", "PT0S"),
+                // Mặc định của Task Scheduler là 7 (dưới bình thường): app proxy/DNS chạy chậm khi máy bận.
+                new XElement(Ns + "Priority", "4"),
                 new XElement(Ns + "Enabled", "true")),
             new XElement(Ns + "Actions", new XAttribute("Context", "Author"),
                 new XElement(Ns + "Exec",
@@ -45,6 +47,34 @@ public static class AutostartTaskDefinition
                     new XElement(Ns + "Arguments", Argument))));
 
         return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + Environment.NewLine + task;
+    }
+
+    /// <summary>
+    /// Đường dẫn <paramref name="registered"/> đọc từ task có phải <paramref name="exePath"/> không, không phân biệt hoa thường.
+    /// stdout của schtasks theo code page OEM nên ký tự ngoài ASCII đọc về thành <c>?</c>: dấu <c>?</c> ở bản đọc được khớp mọi
+    /// ký tự (cả một cặp surrogate), để thư mục có dấu không bị báo StalePath sai. Đường dẫn Windows không chứa <c>?</c> thật.
+    /// </summary>
+    public static bool SameExe(string registered, string exePath)
+    {
+        ArgumentNullException.ThrowIfNull(registered);
+        ArgumentNullException.ThrowIfNull(exePath);
+        return Matches(registered, 0, exePath, 0);
+    }
+
+    private static bool Matches(string registered, int i, string exe, int j)
+    {
+        for (; i < registered.Length; i++, j++)
+        {
+            if (j >= exe.Length) return false;
+            if (registered[i] != '?')
+            {
+                if (char.ToUpperInvariant(registered[i]) != char.ToUpperInvariant(exe[j])) return false;
+                continue;
+            }
+            // Một dấu ? có thể thay cả một cặp surrogate (emoji): thử nhánh nuốt hai ký tự trước.
+            if (j + 1 < exe.Length && char.IsSurrogatePair(exe[j], exe[j + 1]) && Matches(registered, i + 1, exe, j + 2)) return true;
+        }
+        return j == exe.Length;
     }
 
     /// <summary>Đường dẫn exe trong XML của task (schtasks /Query /XML); null khi XML không đọc được hay không có Exec.</summary>
