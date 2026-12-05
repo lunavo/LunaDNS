@@ -26,6 +26,9 @@ internal interface INetworkProfileHost
     /// <summary>Kiểm tra nhóm Steam bằng cài đặt hiện tại.</summary>
     Task<IReadOnlyList<ProbeResult>> ProbeSteamAsync(CancellationToken cancellationToken);
 
+    /// <summary>D7: mạng có ra Internet không (điểm đối chứng HTTP thường). Phân biệt "chưa thông mạng" với "bị chặn Steam".</summary>
+    Task<ConnectivityState> CheckConnectivityAsync(CancellationToken cancellationToken);
+
     /// <summary>Chạy như <c>MainViewModel.RunBusyAsync(Features, …)</c> để công tắc xám trong lúc áp.</summary>
     Task RunBusyAsync(Func<Task> work);
 

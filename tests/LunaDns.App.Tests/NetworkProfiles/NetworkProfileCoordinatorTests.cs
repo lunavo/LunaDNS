@@ -260,6 +260,88 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         Assert.Single(_host.ProbeCalls);
     }
 
+    // ---- D7: mạng chưa thông không phải "bị chặn Steam" ----
+
+    private async Task WaitForProbesAsync(int count)
+    {
+        for (var i = 0; i < 200 && _host.ProbeCalls.Count < count; i++) await Task.Delay(5);
+        Assert.Equal(count, _host.ProbeCalls.Count);
+    }
+
+    [Theory]
+    [InlineData(ConnectivityState.Portal)]
+    [InlineData(ConnectivityState.Offline)]
+    public async Task NotConnected_NoBanner_NoStale(ConnectivityState state)
+    {
+        Save(Home, DohProvider.Google, Mid, stale: false);
+        _host.Connectivity = state;
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        await _coordinator.OnCheckCompletedAsync(_host.NextProbe);
+
+        Assert.False(_coordinator.ShowBlocked);
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+        Assert.Equal(1, _host.ConnectivityCalls);
+    }
+
+    [Fact]
+    public async Task NotConnected_OnNewNetwork_RechecksAfter30s_ThenSavesWhenSteamPasses()
+    {
+        _host.Connectivity = ConnectivityState.Portal;
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        Assert.Single(_host.ProbeCalls); // OnBusyEnded không chạy lại ngay
+        Assert.False(_coordinator.ShowBlocked);
+        Assert.Null(_store.Find(Phone.Id.Value));
+
+        _host.NextProbe = All(ProbeVerdict.Ok);
+        _time.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(50);
+        Assert.Single(_host.ProbeCalls);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await WaitForProbesAsync(2);
+
+        for (var i = 0; i < 200 && _store.Find(Phone.Id.Value) is null; i++) await Task.Delay(5);
+        Assert.NotNull(_store.Find(Phone.Id.Value));
+        Assert.False(_coordinator.ShowBlocked);
+    }
+
+    [Fact]
+    public async Task NotConnected_RecheckDelayDoubles_AndStopsWhenNetworkChanges()
+    {
+        _host.Connectivity = ConnectivityState.Offline;
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await WaitForProbesAsync(2);
+        _time.Advance(TimeSpan.FromSeconds(59));
+        await Task.Delay(50);
+        Assert.Equal(2, _host.ProbeCalls.Count); // lần sau cách 60 s
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await WaitForProbesAsync(3);
+
+        Save(Home, DohProvider.Cloudflare, TuneCandidate.Default);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await Task.Delay(50);
+        Assert.Equal(3, _host.ProbeCalls.Count);
+    }
+
+    [Fact]
+    public async Task StillBlockedWhenOnline_ShowsBanner_AndMarksStale()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Connectivity = ConnectivityState.Online;
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.True(_coordinator.ShowBlocked);
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+    }
+
     private sealed class FakeHost : INetworkProfileHost
     {
         public NetworkProfileCoordinator? Coordinator { get; set; }
@@ -274,6 +356,15 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         public List<(DohProvider, TuneCandidate)> Applied { get; } = [];
         public List<CancellationToken> ProbeCalls { get; } = [];
         public List<string> Errors { get; } = [];
+
+        public ConnectivityState Connectivity { get; set; } = ConnectivityState.Online;
+        public int ConnectivityCalls { get; private set; }
+
+        public Task<ConnectivityState> CheckConnectivityAsync(CancellationToken cancellationToken)
+        {
+            ConnectivityCalls++;
+            return Task.FromResult(Connectivity);
+        }
 
         public bool RememberPerNetwork => Remember;
         public bool IsBusy => Busy;
