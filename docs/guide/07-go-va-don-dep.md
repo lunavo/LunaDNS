@@ -7,9 +7,9 @@
 Chọn một:
 
 - **Settings → Apps → LunaDNS → Uninstall.** Nếu LunaDNS đang chạy, trình gỡ nhắc bạn thoát app trước.
-- Nút **Gỡ khỏi máy** ở khu **Gỡ & dọn** của app (chỉ hiện ở bản Setup): app hỏi xác nhận, mở trình gỡ rồi tự thoát bằng "Thoát & khôi phục".
+- Nút **Gỡ khỏi máy** ở khu **Gỡ & dọn** của app (chỉ hiện ở bản Setup; macOS xem [macOS](09-macos.md)): app hỏi xác nhận, mở trình gỡ rồi tự thoát bằng "Thoát & khôi phục".
 
-Trình gỡ chạy `LunaDNS.exe --uninstall`: hoàn tác mọi thay đổi, xoá tác vụ dọn dẹp và `%ProgramData%\LunaDNS`, rồi mới xoá app. Nếu còn thay đổi chưa hoàn tác được, trình gỡ **dừng lại, chưa gỡ gì** và báo *"Chưa khôi phục được hết cấu hình mạng (mã …)"*. Khi đó:
+Trình gỡ chạy `LunaDNS.exe --uninstall`: hoàn tác mọi thay đổi, xoá tác vụ dọn dẹp và tác vụ **Tự chạy khi đăng nhập** (nếu có) và `%ProgramData%\LunaDNS`, rồi mới xoá app. Nếu còn thay đổi chưa hoàn tác được, trình gỡ **dừng lại, chưa gỡ gì** và báo *"Chưa khôi phục được hết cấu hình mạng (mã …)"*. Khi đó:
 
 1. Mở LunaDNS, bấm **Tắt hết & khôi phục** (khu **Gỡ & dọn**), rồi thoát bằng **Thoát & khôi phục**.
 2. Xem log `C:\ProgramData\LunaDNS\logs\lunadns.log` (lệnh ở dưới) để biết mục nào lỗi; dọn tay nếu cần ([Khi `--cleanup` không đủ](#khi---cleanup-không-đủ-thủ-công-chỉ-khi-cần)).

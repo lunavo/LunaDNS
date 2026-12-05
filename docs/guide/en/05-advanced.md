@@ -2,7 +2,7 @@
 
 <sub>[Tiếng Việt](../05-nang-cao.md)</sub>
 
-The **Nâng cao** (Advanced) section sits at the end of the **Kiểm tra** (Check) zone, right below the check card (Windows only). Expand it. Changes **take effect the next time you turn a feature on** (turn the switch off and on again). The choices are saved in `%ProgramData%\LunaDNS\settings.json`.
+The **Nâng cao** (Advanced) section sits at the end of the **Kiểm tra** (Check) zone, right below the check card. Expand it. While a feature is running, changes **apply right away, with no need to turn the switch off and on**: the app batches edits made within about 0.8 seconds and applies them once. Open connections are left alone, new connections use the new settings; changing the DoH server clears the DNS cache and the next query goes to the new server. If the switch is off, the choice is only saved. Available on Windows and macOS (on macOS the **Tự nhập** (Custom) DoH option is not there). The choices are saved in `%ProgramData%\LunaDNS\settings.json` (macOS: `/Library/Application Support/LunaDNS/settings.json`).
 
 | Option | Values | Notes |
 |---|---|---|

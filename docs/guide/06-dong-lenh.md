@@ -18,6 +18,7 @@ $p.ExitCode
 | `--report` | `0` = ghi được; `1` = không ghi được file |
 | `--install-system` | `0` = xong; `1` = lỗi (xem log); `3` = exe không nằm trong Program Files, không đổi gì |
 | `--uninstall` | `0` = xong; `1` = còn việc chưa xong (xem log); `4` = LunaDNS đang chạy |
+| `--minimized` | giao diện, mở thẳng xuống khay không hiện cửa sổ (tác vụ **Tự chạy khi đăng nhập** dùng cờ này) |
 | tham số khác / nhiều tham số | `2` |
 
 Mọi lệnh (kể cả mở giao diện) đều khoá quyền `%ProgramData%\LunaDNS` trước khi làm việc; lỗi khoá quyền chỉ ghi cảnh báo vào log.
@@ -53,6 +54,6 @@ Trình gỡ của Setup gọi lệnh này; với bản portable, chạy tay trư
 
 - **Hiện tại ghi ra Desktop** và không tự dọn. Bản sau dự kiến chuyển sang `%ProgramData%\LunaDNS\reports\` (giữ 10 báo cáo gần nhất).
 - `--report` tự chạy Kiểm tra tối đa 20 giây (quá giờ: mục kiểm tra ghi "(chưa chạy)"). Nút Chẩn đoán dùng kết quả Kiểm tra gần nhất.
-- Nội dung: phiên bản, Windows, kết quả kiểm tra, journal, luật NRPT của LunaDNS, `AutoConfigURL`, dòng hosts `# LunaDNS`, 200 dòng log cuối.
+- Nội dung: phiên bản app và hệ điều hành, cài đặt hiện tại (máy chủ DoH, điểm cắt, độ trễ, nhóm tên miền, số tên miền tuỳ chỉnh, tính năng đang chạy, Tự bật lại, nhớ theo mạng), kết quả kiểm tra, journal, luật NRPT của LunaDNS, `AutoConfigURL`, dòng hosts `# LunaDNS`, **dòng hosts lạ** (do phần mềm khác thêm cho tên miền của nhóm đang bật hoặc tên miền tuỳ chỉnh của bạn; LunaDNS không vượt được chúng, báo cáo liệt kê để bạn gỡ), 200 dòng log cuối. URL DoH tự nhập chỉ ghi dạng *Tự nhập* kèm hai nhãn cuối của host.
 - **Che thông tin cá nhân:** tên người dùng, tên máy, SID, IP CGNAT/Tailscale (`100.64/10`), `169.254/16`, IPv6 ULA/link-local. `AutoConfigURL` chỉ ghi khi là địa chỉ loopback của LunaDNS; PAC khác chỉ ghi "có giá trị khác". Vẫn nên đọc lại trước khi gửi.
 - `--report` không dựng dịch vụ của app nên không hoàn tác gì, kể cả khi app đang chạy.

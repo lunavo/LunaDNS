@@ -2,7 +2,7 @@
 
 <sub>[English](en/05-advanced.md)</sub>
 
-Mục **Nâng cao** nằm cuối khu **Kiểm tra**, ngay dưới thẻ kết quả kiểm (chỉ có trên Windows). Mở rộng mục này. Thay đổi **có hiệu lực ở lần bật tính năng kế tiếp** (tắt rồi bật lại công tắc). Lựa chọn lưu ở `%ProgramData%\LunaDNS\settings.json`.
+Mục **Nâng cao** nằm cuối khu **Kiểm tra**, ngay dưới thẻ kết quả kiểm. Mở rộng mục này. Khi tính năng đang chạy, thay đổi **được áp ngay, không cần tắt/bật lại công tắc**: app gộp các chỉnh trong khoảng 0,8 giây rồi áp một lần. Kết nối đang mở giữ nguyên, kết nối mới dùng cài đặt mới; đổi máy chủ DoH thì bộ nhớ đệm DNS được xoá và truy vấn kế tiếp đi tới máy mới. Công tắc đang tắt thì lựa chọn chỉ được lưu. Có trên Windows và macOS (macOS: ô **Tự nhập** của máy chủ DoH chưa có). Lựa chọn lưu ở `%ProgramData%\LunaDNS\settings.json` (macOS: `/Library/Application Support/LunaDNS/settings.json`).
 
 | Tuỳ chọn | Giá trị | Ghi chú |
 |---|---|---|

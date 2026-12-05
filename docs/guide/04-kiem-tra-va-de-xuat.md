@@ -22,6 +22,8 @@ Kết quả hiện theo nhóm (`Steam: …`) kèm giờ kiểm tra. Lỗi thì c
 
 > **Quan trọng:** Kiểm tra đo mạng gốc, nên **sau khi đã bật biện pháp, nó vẫn có thể báo "Bị lọc SNI"**. Đó là bình thường: hãy thử mở Steam thật.
 
+Mạng chưa thông (Wi-Fi còn đòi đăng nhập, mất kết nối) không bị coi là "chặn Steam": app ghi *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* và kiểm lại sau; xem [Mạng chưa thông](03-ba-cong-tac.md#mạng-chưa-thông-captive-portal). Khi một host cho kết quả khác Bình thường, app cũng kiểm thông mạng như vậy.
+
 ## Áp dụng đề xuất
 
 Nút **Áp dụng đề xuất** chỉ hiện khi còn biện pháp **cho Steam** chưa bật. Bấm thì app bật các công tắc còn thiếu (Định tuyến DNS và/hoặc Proxy SNI). Hết việc thì báo *"Các biện pháp đề xuất cho Steam đều đang bật."*
@@ -30,6 +32,8 @@ Nút **Áp dụng đề xuất** chỉ hiện khi còn biện pháp **cho Steam*
 - Không thấy bị chặn: *"Không thấy bị chặn. Không cần bật gì."*
 
 ## Tìm cấu hình hợp mạng
+
+Host **ngoài Steam** mà mạng của bạn không vào được ở cả hai lần dò đầu thì bị bỏ qua khi chọn cấu hình; Steam đạt là tính tìm thấy, và app ghi *"Bỏ qua N tên miền không vào được: …"*.
 
 Nút **Tìm cấu hình hợp mạng** tự dò một cấu hình chạy được trên mạng của bạn:
 

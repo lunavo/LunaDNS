@@ -6,7 +6,7 @@
 
 LunaDNS is a Windows and macOS app that gets you into **Steam** when your ISP poisons DNS or filters TLS by SNI. It runs in the system tray / menu bar, only touches the domains you route (the Steam group by default, plus optional groups and your own domains), and every change it makes to the system is journaled so it can be undone.
 
-> **Status: preview (0.10.x, prerelease).** Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. The app's interface is in Vietnamese; this documentation explains each label in English.
+> **Status: preview (0.12.x, prerelease).** Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. The app's interface is in Vietnamese; this documentation explains each label in English.
 
 **Contents:** [For users](#for-users) · [How it works](#how-it-works) · [User guide](#user-guide) · [For developers](#for-developers) · [What's missing](#whats-missing)
 
@@ -37,7 +37,9 @@ The app runs **Kiểm tra** (Check) when it opens. Click **Áp dụng đề xu�
 
 The window has four zones: **Kiểm tra** (Check), **Trạng thái** (Status), **Cập nhật** (Update), **Gỡ & dọn** (Remove & clean up). See [The four zones of the window](docs/guide/en/03-switches.md#the-four-zones-of-the-window).
 
-The X button only hides the window to the tray; bring it back from the tray icon or, on macOS, the Dock icon. To stop and undo everything: tray icon → **Thoát & khôi phục** (Quit & restore). The app remembers which features were on and turns them back on next time (the **Tự bật lại**, Turn back on, box); Quit & restore forgets them. When a new version is out, the app shows a banner with a **Tải** (Download) button.
+The X button only hides the window to the tray; bring it back from the tray icon or, on macOS, the Dock icon. To stop and undo everything: tray icon → **Thoát & khôi phục** (Quit & restore). The app remembers which features were on and turns them back on next time (the **Tự bật lại**, Turn back on, box); Quit & restore forgets them. When a new version is out, the app shows a banner with **Tải** (Download), **Xem ghi chú** (Release notes) and **Bỏ qua bản này** (Skip this version) buttons; it re-checks every 24 hours.
+
+A few more things: the tray (or menu bar) menu has a status line, the two switches with check marks, **Mở LunaDNS** (Open LunaDNS), **Kiểm tra cập nhật** (Check for updates) and **Tắt hết & khôi phục** (Turn all off & restore). The **Tự chạy khi đăng nhập** (Start at sign-in) box (in **Gỡ & dọn**, off by default) opens the app to the tray each time you sign in. **Nhớ cấu hình theo mạng** (Remember per network, on by default) reuses the configuration that worked on each network; the saved networks are listed in **Gỡ & dọn**, each with a **Quên** (Forget) button. Wi-Fi that still needs a sign-in page (captive portal) is not counted as "blocking Steam": the app shows *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* (Network not connected yet, sign in to the Wi-Fi?) and checks again later. The **Chẩn đoán** (Diagnose) report lists hosts-file lines that other software added for the routed domains.
 
 Step-by-step guide and FAQ: **[Quick start](docs/guide/en/00-quick-start.md)**. Problems: **[Troubleshooting](docs/guide/en/08-troubleshooting.md)**.
 
@@ -76,6 +78,7 @@ Adapter DNS settings, LAN, other sites and game UDP traffic stay as they are. Th
 | `LunaDNS.exe` | Open the UI. Single instance; a second launch brings the window forward. |
 | `--cleanup` | Undo everything left in the journal, then exit. Use after a crash. |
 | `--report` | Write a diagnostics report (personal info redacted) to the Desktop, then exit. |
+| `--minimized` | Open straight to the tray with no window (the start-at-sign-in task uses it). |
 | `--install-system` | Called by Setup. Only runs from Program Files. |
 | `--uninstall` | Called by the uninstaller; run it by hand before deleting a portable folder. |
 
@@ -116,7 +119,7 @@ Design specs and implementation plans (Vietnamese): `docs/superpowers/`.
 - **Auto-update:** the app reports a new version and opens the download page; it does not download or install by itself.
 - **PUBG mode:** not supported.
 - **Diagnostics report** is written to the Desktop for now.
-- **macOS:** no Advanced section yet (split point, delay and DoH server use the defaults; **Find a configuration that works** is available). Not yet confirmed whether every Steam connection on macOS honours the system PAC.
+- **macOS:** the Advanced section is there (split point, delay, built-in DoH servers) but without the **Tự nhập** (Custom) DoH option. Not yet confirmed whether every Steam connection on macOS honours the system PAC.
 - Sign-out/shutdown timing is not fully measured. If the app cannot restore in time, the cleanup task (Windows Setup) or daemon (macOS), the next launch, or `--cleanup` will.
 
 ## License

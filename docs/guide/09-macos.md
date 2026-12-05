@@ -16,7 +16,7 @@ Tải trên trang Release: `LunaDNS-<phiên bản>-macos-arm64.dmg` (Apple Silic
    Chỉ làm vậy khi bạn tin nguồn tải.
 3. Bấm **Cài dịch vụ nền** trên banner rồi nhập mật khẩu (xem mục Giao diện). Lệnh cài chỉ chép thư mục `LunaDNS.app/Contents/MacOS/daemon/` vào `/Library/PrivilegedHelperTools/vn.lunavo.lunadns/` và xoá cờ quarantine trên bản chép, để launchd chạy được dịch vụ nền.
 
-Gỡ: `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (hoặc `sudo lunadns uninstall` nếu máy có `/usr/local/bin`), rồi kéo LunaDNS từ Applications vào Thùng rác.
+Gỡ: nút **Gỡ khỏi máy** ở khu **Gỡ & dọn** của app (hỏi mật khẩu admin như lúc cài, chạy `lunadns uninstall` rồi thoát app), hoặc trong Terminal `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (hoặc `sudo lunadns uninstall` nếu máy có `/usr/local/bin`), rồi kéo LunaDNS từ Applications vào Thùng rác. Lệnh gỡ cũng xoá LaunchAgent **Tự chạy khi đăng nhập** nếu có.
 
 ## Cách hoạt động
 
@@ -72,8 +72,10 @@ Cửa sổ có bốn khu như bản Windows (Kiểm tra, Trạng thái, Cập nh
 - **Cài lại dịch vụ nền** khi có tính năng đang bật: dịch vụ nền mới tự bật lại. Nâng cấp từ bản cũ chưa biết nhớ (0.10.0 trở về trước) thì app chụp trạng thái trước khi cài và tự bật lại sau khi cài; ô Tự bật lại đang tắt thì app hiện dải kèm nút **Bật lại**.
 - Nút **Tìm cấu hình hợp mạng** có trên macOS: dịch vụ nền tự kiểm, áp và lưu kết quả. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền** mới áp được. Chưa có ô Tự nhập DoH.
 - Dòng **Tự cập nhật danh sách tên miền** (khu **Cập nhật**) có trên macOS: dịch vụ nền tự xác minh chữ ký, áp và lưu (`DomainListUpdates` nằm trong `/Library/Application Support/LunaDNS/settings.json`). Dòng không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
-- Khu **Kiểm tra** chưa có mục **Nâng cao** (kiểu cắt gói, độ trễ, DoH): dịch vụ nền đang dùng cài đặt mặc định.
-- Không có nút **Gỡ khỏi máy**: khu **Gỡ & dọn** hiện dòng nhắc gỡ bằng `sudo lunadns uninstall`.
+- Khu **Kiểm tra** có mục **Nâng cao** (kiểu cắt gói, độ trễ, máy chủ DoH dựng sẵn): thay đổi gửi cho dịch vụ nền và áp ngay, không cần tắt/bật lại. Chưa có ô **Tự nhập** cho DoH. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền**.
+- Ô **Tự chạy khi đăng nhập** (khu **Gỡ & dọn**) tạo LaunchAgent `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`: có hiệu lực từ lần đăng nhập **sau**, và app phải nằm trong `/Applications` (chạy từ chỗ khác thì LaunchAgent trỏ sai đường dẫn). Bật/tắt không cần mật khẩu admin.
+- Menu thanh menu có dòng trạng thái, hai công tắc có dấu tích, **Mở LunaDNS**, **Kiểm tra cập nhật**, **Tắt hết & khôi phục**, **Thoát & khôi phục**.
+- Nút **Gỡ khỏi máy** có trên macOS: chạy `lunadns uninstall` qua cùng hộp mật khẩu admin với **Cài dịch vụ nền**, rồi app thoát.
 - Settings và log của giao diện ở `~/Library/Application Support/LunaDNS` (kèm `gui.lock`, `gui.sock` để chỉ một bản giao diện chạy; mở lần hai thì cửa sổ đang chạy hiện lên).
 - **Chẩn đoán** ghi báo cáo ra Desktop: file `/etc/resolver` của LunaDNS, service đang dùng PAC LunaDNS, dòng hosts, phiên bản dịch vụ nền, số mục journal (journal của dịch vụ nền thuộc root, giao diện không đọc được nội dung), 200 dòng log cuối của giao diện và **200 dòng log cuối của dịch vụ nền** (dịch vụ nền đã che tên người dùng, tên máy, IP LAN). Thanh thông báo có nút **Hiện trong Finder** để mở thẳng file báo cáo. Dịch vụ nền bản cũ chưa gửi được log: báo cáo ghi một dòng nhắc **Cài lại dịch vụ nền**.
 - Nút **Mở thư mục log** (cạnh Chẩn đoán) mở `~/Library/Application Support/LunaDNS/logs`, log của giao diện.
@@ -124,7 +126,7 @@ Phải thấy `nameserver[0] : 127.0.0.1` và `port : 15353`. Lưu ý `dig`/`nsl
 - **VPN** (Surfshark, IPVanish...) khi bật có thể đẩy DNS của chính nó cho mọi tên miền và vượt qua `/etc/resolver`. Tailscale MagicDNS cũng dùng `/etc/resolver` nhưng chỉ cho tên miền của tailnet, không đụng Steam.
 - **Proxy SNI:** chưa kiểm chứng Steam trên macOS có theo PAC hệ thống ở mọi kết nối hay không. Nếu Store vẫn không tải thì nguyên nhân thường là lọc SNI ở kết nối không theo PAC.
 - `networksetup` không có lệnh xoá URL PAC: với service vốn chưa có PAC, khi tắt LunaDNS chỉ **tắt** auto-proxy, URL `http://127.0.0.1:1808x/proxy.pac` còn nằm lại ở trạng thái tắt (vô hại). Service có PAC riêng thì được trả về đúng URL và trạng thái cũ.
-- Network service mới xuất hiện sau khi đã bật Proxy SNI (cắm thêm card) sẽ không có PAC cho tới lần bật sau.
+- Network service mới xuất hiện sau khi đã bật Proxy SNI (cắm thêm card): dịch vụ nền quét danh sách mỗi 30 giây và đặt PAC cho service mới (có ghi journal để hoàn tác).
 
 ## Đóng gói (.app, .dmg)
 
