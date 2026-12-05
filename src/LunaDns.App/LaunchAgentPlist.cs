@@ -50,6 +50,16 @@ internal sealed class LaunchAgentAutostart(string plistPath, string binaryPath) 
     public static string DefaultPlistPath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents", LaunchAgentPlist.Label + ".plist");
 
+    /// <summary>
+    /// App Translocation (app tải về chưa chuyển chỗ, macOS chạy từ bản sao tạm …/AppTranslocation/…) hay chạy thẳng từ ổ DMG
+    /// (/Volumes/…): đường dẫn đó mất sau khi khởi động lại hoặc tháo ổ, LaunchAgent trỏ vào sẽ hỏng.
+    /// </summary>
+    public static bool IsTransientLocation(string binaryPath) =>
+        binaryPath.Contains("/AppTranslocation/", StringComparison.Ordinal)
+        || binaryPath.StartsWith("/Volumes/", StringComparison.Ordinal);
+
+    public string? EnableBlockedReason => IsTransientLocation(binaryPath) ? Strings.AutostartMoveToApplications : null;
+
     public AutostartState Get()
     {
         if (!File.Exists(plistPath)) return AutostartState.Off;
@@ -60,6 +70,7 @@ internal sealed class LaunchAgentAutostart(string plistPath, string binaryPath) 
 
     public void Enable()
     {
+        if (EnableBlockedReason is { } reason) throw new InvalidOperationException(reason);
         Directory.CreateDirectory(Path.GetDirectoryName(plistPath)!);
         File.WriteAllText(plistPath, LaunchAgentPlist.Build(binaryPath));
     }

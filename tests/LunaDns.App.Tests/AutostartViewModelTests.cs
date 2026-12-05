@@ -98,4 +98,38 @@ public sealed class AutostartViewModelTests
         Assert.False(vm.IsOn);
         Assert.Contains(nameof(AutostartViewModel.IsOn), changed); // CheckBox đã tự đảo, phải kéo về
     }
+
+    /// <summary>macOS chạy từ chỗ tạm (App Translocation, DMG): không bật, hiện gợi ý chuyển vào Applications.</summary>
+    [Fact]
+    public async Task Blocked_location_does_not_enable_and_shows_why()
+    {
+        _autostart.EnableBlockedReason = "Chuyển đi";
+        var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await vm.ToggleCommand.ExecuteAsync();
+
+        Assert.Empty(_autostart.Calls);
+        Assert.Empty(_errors);
+        Assert.False(vm.IsOn);
+        Assert.Contains(nameof(AutostartViewModel.IsOn), changed);
+        Assert.True(vm.HasHint);
+        Assert.Equal("Chuyển đi", vm.HintText);
+    }
+
+    [Fact]
+    public async Task Blocked_location_still_lets_an_existing_entry_be_turned_off_but_not_repaired()
+    {
+        _autostart.State = AutostartState.StalePath;
+        _autostart.EnableBlockedReason = "Chuyển đi";
+        var vm = Create();
+
+        Assert.False(vm.CanRepair);
+        Assert.Equal("Chuyển đi", vm.HintText);
+        await vm.ToggleCommand.ExecuteAsync();
+
+        Assert.Equal(["Disable"], _autostart.Calls);
+        Assert.False(vm.IsOn);
+    }
 }

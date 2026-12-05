@@ -117,6 +117,7 @@
   <data name="AutostartHint" xml:space="preserve"><value>Mở LunaDNS xuống khay khi bạn đăng nhập (sau khoảng 10 giây). Tắt thì không tạo gì thêm trên máy.</value></data>
   <data name="AutostartStale" xml:space="preserve"><value>Tự chạy đang trỏ tới vị trí cũ của LunaDNS.</value></data>
   <data name="AutostartRepair" xml:space="preserve"><value>Sửa đường dẫn</value></data>
+  <data name="AutostartMoveToApplications" xml:space="preserve"><value>Chuyển LunaDNS.app vào thư mục Applications rồi bật lại.</value></data>
   <data name="TrayQuit" xml:space="preserve"><value>Thoát &amp; khôi phục</value></data>
   <data name="ConfirmYes" xml:space="preserve"><value>Đồng ý</value></data>
   <data name="ConfirmNo" xml:space="preserve"><value>Huỷ</value></data>

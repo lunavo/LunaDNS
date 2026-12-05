@@ -154,6 +154,7 @@ internal static class Strings
     public static string AutostartHint => Get(nameof(AutostartHint));
     public static string AutostartStale => Get(nameof(AutostartStale));
     public static string AutostartRepair => Get(nameof(AutostartRepair));
+    public static string AutostartMoveToApplications => Get(nameof(AutostartMoveToApplications));
     public static string TrayQuit => Get(nameof(TrayQuit));
     public static string TrayStatusFormat => Get(nameof(TrayStatusFormat));
     public static string TrayStateOn => Get(nameof(TrayStateOn));

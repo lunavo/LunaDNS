@@ -5,7 +5,7 @@ internal enum AutostartState
     Off,
     On,
 
-    /// <summary>Có task/plist nhưng trỏ tới exe khác (đã chuyển hay đổi tên thư mục): bật lại để sửa.</summary>
+    /// <summary>Có task/plist nhưng trỏ tới exe khác (đã chuyển hay đổi tên thư mục): nút "Sửa đường dẫn" ghi lại.</summary>
     StalePath,
 }
 
@@ -19,4 +19,7 @@ internal interface IAutostart
 
     /// <summary>Xoá nếu có.</summary>
     void Disable();
+
+    /// <summary>Khác null khi không nên bật ở vị trí hiện tại (macOS: app chạy từ chỗ tạm); là gợi ý hiện cho người dùng.</summary>
+    string? EnableBlockedReason => null;
 }
