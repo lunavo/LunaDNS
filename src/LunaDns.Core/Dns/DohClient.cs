@@ -224,7 +224,7 @@ public sealed partial class DohClient : IDnsUpstream, IDisposable
         throw last is null ? new DohException(message) : new DohException(message, last);
     }
 
-    private static async Task<Stream> ConnectSocketAsync(IPEndPoint endPoint, CancellationToken cancellationToken)
+    internal static async Task<Stream> ConnectSocketAsync(IPEndPoint endPoint, CancellationToken cancellationToken)
     {
         var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         var connected = false;

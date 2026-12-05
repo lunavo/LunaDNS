@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Sockets;
 using LunaDns.Core.Probing;
+using Microsoft.Extensions.Time.Testing;
 
 namespace LunaDns.Core.Tests.Probing;
 
@@ -62,6 +64,72 @@ public sealed class ConnectivityCheckTests
         var state = await Run(uri => uri.Host == "captive.apple.com" ? Redirect() : throw new HttpRequestException("down"));
 
         Assert.Equal(ConnectivityState.Portal, state);
+    }
+
+    [Fact]
+    public async Task Proxy_authentication_required_is_a_failure_not_a_portal() =>
+        Assert.Equal(ConnectivityState.Offline, await Run(_ => new HttpResponseMessage(HttpStatusCode.ProxyAuthenticationRequired)));
+
+    private static readonly IPAddress V4 = IPAddress.Parse("203.0.113.10");
+    private static readonly IPAddress V6 = IPAddress.Parse("2001:db8::10");
+
+    private static Func<string, CancellationToken, Task<IPAddress[]>> Resolve(params IPAddress[] addresses) =>
+        (_, _) => Task.FromResult(addresses);
+
+    private static async Task<Stream> Hang(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public async Task Connect_tries_ipv4_before_a_dead_ipv6_address()
+    {
+        var tried = new List<IPAddress>();
+        var stream = await ConnectivityCheck.ConnectAsync(new DnsEndPoint("probe.example", 80), Resolve(V6, V4), (endPoint, ct) =>
+        {
+            lock (tried) tried.Add(endPoint.Address);
+            return endPoint.Address.Equals(V4) ? Task.FromResult<Stream>(new MemoryStream()) : Hang(ct);
+        }, new FakeTimeProvider(), CancellationToken.None);
+
+        Assert.IsType<MemoryStream>(stream);
+        Assert.Equal([V4], tried);
+    }
+
+    [Fact]
+    public async Task Connect_falls_over_to_the_next_address_while_the_first_one_hangs()
+    {
+        var time = new FakeTimeProvider();
+        var connect = ConnectivityCheck.ConnectAsync(new DnsEndPoint("probe.example", 80), Resolve(V4, V6),
+            (endPoint, ct) => endPoint.Address.Equals(V6) ? Task.FromResult<Stream>(new MemoryStream()) : Hang(ct),
+            time, CancellationToken.None).AsTask();
+        var start = time.GetUtcNow();
+
+        await time.AdvanceUntilAsync(connect, TimeSpan.FromMilliseconds(50));
+
+        Assert.True(time.GetUtcNow() - start < ConnectivityCheck.PerAddressConnectTimeout);
+    }
+
+    [Fact]
+    public async Task Connect_gives_up_on_an_address_after_the_per_address_timeout()
+    {
+        var time = new FakeTimeProvider();
+        var connect = ConnectivityCheck.ConnectAsync(new DnsEndPoint("probe.example", 80), Resolve(V6), (_, ct) => Hang(ct),
+            time, CancellationToken.None).AsTask();
+        var start = time.GetUtcNow();
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => time.AdvanceUntilAsync(connect, TimeSpan.FromMilliseconds(100)));
+
+        Assert.True(time.GetUtcNow() - start < ConnectivityCheck.DefaultTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(2), ConnectivityCheck.PerAddressConnectTimeout);
+    }
+
+    [Fact]
+    public async Task Connect_reports_socket_errors_as_http_request_failures()
+    {
+        await Assert.ThrowsAsync<HttpRequestException>(() => ConnectivityCheck.ConnectAsync(new DnsEndPoint("probe.example", 80),
+            Resolve(V4, V6), (_, _) => Task.FromException<Stream>(new SocketException((int)SocketError.ConnectionRefused)),
+            new FakeTimeProvider(), CancellationToken.None).AsTask());
     }
 
     [Fact]
