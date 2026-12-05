@@ -5,6 +5,7 @@ namespace LunaDns.App.ViewModels;
 /// <summary>
 /// Công tắc "Tự chạy khi đăng nhập" ở khu Bảo trì (spec F1). Trạng thái đọc lại từ hệ thống sau mỗi lần bấm,
 /// nên bấm lỗi thì ô tự trở về giá trị thật. Ẩn khi nền tảng không có IAutostart.
+/// Đường dẫn cũ (StalePath): ô vẫn tích, bỏ tích là tắt; sửa đường dẫn bằng nút riêng (hoặc tắt rồi tích lại).
 /// </summary>
 internal sealed partial class AutostartViewModel : ObservableObject
 {
@@ -17,10 +18,14 @@ internal sealed partial class AutostartViewModel : ObservableObject
         _autostart = autostart;
         _logger = logger;
         ToggleCommand = new AsyncCommand(ToggleAsync, onError);
+        RepairCommand = new AsyncCommand(() => ChangeAsync(enable: true), onError);
         _state = ReadState();
     }
 
     public AsyncCommand ToggleCommand { get; }
+
+    /// <summary>"Sửa đường dẫn": ghi lại task/plist trỏ tới exe đang chạy.</summary>
+    public AsyncCommand RepairCommand { get; }
 
     public bool IsSupported => _autostart is not null;
 
@@ -28,6 +33,8 @@ internal sealed partial class AutostartViewModel : ObservableObject
     public bool IsOn => _state != AutostartState.Off;
 
     public bool HasHint => _state == AutostartState.StalePath;
+
+    public bool CanRepair => _state == AutostartState.StalePath;
 
     public string HintText => HasHint ? Strings.AutostartStale : string.Empty;
 
@@ -45,10 +52,12 @@ internal sealed partial class AutostartViewModel : ObservableObject
         }
     }
 
-    private async Task ToggleAsync()
+    /// <summary>Bỏ tích luôn là tắt, kể cả khi đường dẫn cũ; chỉ ô đang trống mới bật.</summary>
+    private Task ToggleAsync() => ChangeAsync(enable: _state == AutostartState.Off);
+
+    private async Task ChangeAsync(bool enable)
     {
         var autostart = _autostart!;
-        var enable = _state != AutostartState.On;
         try
         {
             await Task.Run(enable ? autostart.Enable : autostart.Disable).ConfigureAwait(true);
@@ -60,6 +69,7 @@ internal sealed partial class AutostartViewModel : ObservableObject
             OnPropertyChanged(nameof(IsOn)); // luôn phát: ô đã tự đảo lúc bấm, binding OneWay cần được kéo về giá trị thật
             OnPropertyChanged(nameof(HasHint));
             OnPropertyChanged(nameof(HintText));
+            OnPropertyChanged(nameof(CanRepair));
         }
     }
 

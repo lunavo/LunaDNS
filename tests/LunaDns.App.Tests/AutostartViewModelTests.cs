@@ -52,19 +52,36 @@ public sealed class AutostartViewModelTests
         Assert.False(vm.IsOn);
     }
 
+    /// <summary>Ô đang tích (task còn, trỏ đường dẫn cũ): bỏ tích luôn là tắt, không âm thầm ghi lại task.</summary>
     [Fact]
-    public async Task Stale_path_shows_hint_and_toggle_rewrites_instead_of_removing()
+    public async Task Stale_path_unchecking_disables()
+    {
+        _autostart.State = AutostartState.StalePath;
+        var vm = Create();
+        Assert.True(vm.IsOn);
+
+        await vm.ToggleCommand.ExecuteAsync();
+
+        Assert.Equal(["Disable"], _autostart.Calls);
+        Assert.False(vm.IsOn);
+        Assert.False(vm.HasHint);
+    }
+
+    [Fact]
+    public async Task Stale_path_is_fixed_by_its_own_repair_button()
     {
         _autostart.State = AutostartState.StalePath;
         var vm = Create();
 
         Assert.True(vm.HasHint);
-        Assert.Equal("Đường dẫn cũ, bật lại để sửa.", vm.HintText);
-        await vm.ToggleCommand.ExecuteAsync();
+        Assert.True(vm.CanRepair);
+        Assert.Equal(Strings.AutostartStale, vm.HintText);
+        await vm.RepairCommand.ExecuteAsync();
 
         Assert.Equal(["Enable"], _autostart.Calls);
-        Assert.False(vm.HasHint);
         Assert.True(vm.IsOn);
+        Assert.False(vm.HasHint);
+        Assert.False(vm.CanRepair);
     }
 
     [Fact]
