@@ -1,3 +1,6 @@
+using LunaDns.Core.Hosts;
+using Microsoft.Extensions.Logging.Abstractions;
+using LunaDns.Platform.MacOS.Hosts;
 using LunaDns.App.MacOS;
 using LunaDns.Core.Platform;
 using LunaDns.Platform.MacOS.Net;
@@ -36,4 +39,7 @@ internal static partial class PlatformInfo
     public static partial INetworkIdentity CreateNetworkIdentity() => new MacNetworkIdentity(new ProcessRunner());
 
     public static partial string HostsFolder() => "/etc"; // thư mục của UnixHostsFileStore.DefaultPath
+
+    public static partial IHostsOverrideReader CreateHostsOverrideReader() =>
+        new HostsOverrideReader(new UnixHostsFileStore().Read, NullLogger.Instance);
 }

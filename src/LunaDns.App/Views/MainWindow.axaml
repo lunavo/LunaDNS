@@ -254,6 +254,14 @@
                          IsVisible="{Binding ShowProbeCustomHint}" />
               <TextBlock Classes="secondary" Text="{Binding ProbeHint}" TextWrapping="Wrap" IsVisible="{Binding HasProbeHint}" />
               <TextBlock Classes="secondary" Text="{Binding TuneStatus}" TextWrapping="Wrap" IsVisible="{Binding HasTuneStatus}" />
+              <!-- K5: dòng hosts lạ; chỉ báo và mở thư mục, LunaDNS không sửa file hosts -->
+              <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasHostsWarning}">
+                <PathIcon Classes="tone warning" VerticalAlignment="Top" Margin="0,2,8,0" />
+                <StackPanel Grid.Column="1" Spacing="6">
+                  <TextBlock Classes="tone warning" Text="{Binding HostsWarningText}" TextWrapping="Wrap" />
+                  <Button HorizontalAlignment="Left" Command="{Binding OpenHostsFolderCommand}" Content="{x:Static app:Strings.OpenHostsFolder}" />
+                </StackPanel>
+              </Grid>
             </StackPanel>
           </Expander>
         </StackPanel>

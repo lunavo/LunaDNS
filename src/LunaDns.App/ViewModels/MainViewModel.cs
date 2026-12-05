@@ -8,6 +8,7 @@ using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Features;
+using LunaDns.Core.Hosts;
 using LunaDns.Core.Platform;
 using LunaDns.Core.Probing;
 using LunaDns.Core.Settings;
@@ -88,6 +89,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private IReadOnlyList<StillStuckItem> _stillStuckItems = [];
     private readonly FeatureEnabler _enabler;
     private readonly StillStuckCommands _stillStuckCommands;
+    private readonly IHostsOverrideReader _hostsReader = PlatformInfo.CreateHostsOverrideReader();
+    private string? _hostsWarning;
 
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
@@ -409,6 +412,18 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         get => _stillStuckItems;
         private set => SetProperty(ref _stillStuckItems, value);
     }
+
+    /// <summary>K5: dòng hosts lạ đè tên miền đang định tuyến; rỗng khi không có hoặc không đọc được file.</summary>
+    public string? HostsWarningText
+    {
+        get => _hostsWarning;
+        private set
+        {
+            if (SetProperty(ref _hostsWarning, value)) OnPropertyChanged(nameof(HasHostsWarning));
+        }
+    }
+
+    public bool HasHostsWarning => !string.IsNullOrEmpty(_hostsWarning);
 
     /// <summary>K4 (2): bật cả Định tuyến DNS và Proxy SNI qua đúng đường của công tắc.</summary>
     public AsyncCommand EnableBothCommand { get; }
@@ -1042,6 +1057,16 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             RefreshVerdict();
         }
         RequestRoute(); // K1 sau mỗi lần Kiểm tra khi có tính năng đang bật (không bật gì thì chỉ xoá kết quả cũ)
+        await RefreshHostsAsync();
+    }
+
+    /// <summary>K5: đọc lại file hosts (chỉ đọc) tìm dòng đè tên miền đang định tuyến; gọi khi Kiểm tra và khi mở bảng K4.</summary>
+    private async Task RefreshHostsAsync()
+    {
+        var domains = FeatureDomains.Routed(_domains, _catalog);
+        var found = await Task.Run(() => _hostsReader.Read(domains));
+        HostsWarningText = HostsWarning.Text(found);
+        if (IsStillStuckOpen) RefreshStillStuck();
     }
 
     private async Task ProbeAsync()
@@ -1632,7 +1657,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     private void RefreshStillStuck() =>
-        StillStuckItems = StillStuckChecklist.Build(_services.Features.Status, hostsWarning: null, _stillStuckCommands);
+        StillStuckItems = StillStuckChecklist.Build(_services.Features.Status, _hostsWarning, _stillStuckCommands);
 
     private VerdictBusy? CurrentBusy()
     {
@@ -1699,6 +1724,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
                 break;
             case VerdictAction.StillStuck:
                 IsStillStuckOpen = !IsStillStuckOpen;
+                if (IsStillStuckOpen) await RefreshHostsAsync();
                 break;
         }
     }
