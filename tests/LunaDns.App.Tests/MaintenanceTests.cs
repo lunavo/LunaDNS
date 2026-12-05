@@ -237,14 +237,16 @@ public sealed class MaintenanceTests
         public void Reveal(string file) => Processes.Add("reveal:" + file);
     }
 
+    /// <summary>Windows: người dùng còn có thể huỷ trình gỡ; task tự chạy do --uninstall của trình gỡ xoá, không xoá trước.</summary>
     [Fact]
-    public async Task Uninstall_confirmed_removes_autostart_first()
+    public async Task Uninstall_confirmed_leaves_autostart_to_the_uninstaller()
     {
         _prompts.Answer = true;
 
-        await Create().UninstallAsync(Uninstaller);
+        Assert.True(await Create().UninstallAsync(Uninstaller));
 
-        Assert.Equal(["Disable"], _autostart.Calls);
+        Assert.Empty(_autostart.Calls);
+        Assert.Equal([Uninstaller], _shell.Processes);
     }
 
     [Fact]
@@ -255,15 +257,5 @@ public sealed class MaintenanceTests
         await Create().UninstallAsync(Uninstaller);
 
         Assert.Empty(_autostart.Calls);
-    }
-
-    [Fact]
-    public async Task Uninstall_still_starts_uninstaller_when_autostart_removal_fails()
-    {
-        _prompts.Answer = true;
-        _autostart.Error = new InvalidOperationException("schtasks");
-
-        Assert.True(await Create().UninstallAsync(Uninstaller));
-        Assert.Equal([Uninstaller], _shell.Processes);
     }
 }
