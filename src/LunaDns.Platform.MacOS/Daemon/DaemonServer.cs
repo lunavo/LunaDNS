@@ -111,7 +111,10 @@ public sealed partial class DaemonServer : IAsyncDisposable
         }
     }
 
-    /// <summary>Phục vụ ở nền, nhả chỗ khi xong. Task bị theo dõi để DisposeAsync chờ.</summary>
+    /// <summary>
+    /// Phục vụ ở nền, nhả chỗ khi xong. Task bị theo dõi để DisposeAsync chờ. Lỗi của handler (hay của chính lượt phục vụ)
+    /// được log ở đây, không để task faulted làm DisposeAsync ném.
+    /// </summary>
     private void Track(Socket client)
     {
         var task = Task.Run(async () =>
@@ -119,6 +122,10 @@ public sealed partial class DaemonServer : IAsyncDisposable
             try
             {
                 await ServeAsync(client).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                LogServeFailed(_logger, ex);
             }
             finally
             {
@@ -198,23 +205,34 @@ public sealed partial class DaemonServer : IAsyncDisposable
         }
     }
 
+    /// <summary>Không ném: Program.cs còn phải gọi Features.ShutdownAsync() sau bước này để hoàn tác.</summary>
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync().ConfigureAwait(false);
         _listener.Dispose();
-        await _loop.ConfigureAwait(false);
-        await Task.WhenAll(_inFlight.Keys).ConfigureAwait(false);
+        try
+        {
+            await _loop.ConfigureAwait(false);
+            await Task.WhenAll(_inFlight.Keys).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            LogServeFailed(_logger, ex);
+        }
         _slots.Dispose();
         _stop.Dispose();
         try
         {
             File.Delete(SocketPath);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // không quan trọng: lần khởi động sau xoá
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Lỗi khi phục vụ một yêu cầu điều khiển.")]
+    private static partial void LogServeFailed(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Từ chối kết nối điều khiển từ UID {Uid}.")]
     private static partial void LogRejected(ILogger logger, uint? uid);
