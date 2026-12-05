@@ -150,6 +150,9 @@ internal static class Strings
     public static string TrayTooltipAttention => Get(nameof(TrayTooltipAttention));
     public static string TrayOpen => Get(nameof(TrayOpen));
     public static string TrayQuit => Get(nameof(TrayQuit));
+    public static string TrayStatusFormat => Get(nameof(TrayStatusFormat));
+    public static string TrayStateOn => Get(nameof(TrayStateOn));
+    public static string TrayStateOff => Get(nameof(TrayStateOff));
     public static string ConfirmYes => Get(nameof(ConfirmYes));
     public static string ConfirmNo => Get(nameof(ConfirmNo));
     public static string ProxyOverrideTitle => Get(nameof(ProxyOverrideTitle));
