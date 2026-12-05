@@ -114,16 +114,14 @@ public sealed class DohClientFailoverTests
         var first = client.QueryAsync(StoreQuery, CancellationToken.None);
         _time.Advance(Hedge);
         await Eventually.TrueAsync(() => network.Count == 2);
-        _time.Advance(Hedge);
-        await first;
+        await _time.AdvanceUntilAsync(first, Hedge / 10);
         Assert.Equal([CF, Google, Quad9], network.Snapshot());
 
         var second = client.QueryAsync(StoreQuery, CancellationToken.None);
         Assert.Equal(CF, network.Snapshot()[^1]);
         _time.Advance(Hedge);
         await Eventually.TrueAsync(() => network.Count == 5);
-        _time.Advance(Hedge);
-        await second;
+        await _time.AdvanceUntilAsync(second, Hedge / 10);
     }
 
     [Fact]

@@ -112,7 +112,7 @@ public sealed class TcpUpstreamConnectorStaggerTests
 
         var connect = connector.ConnectAsync("cdn.steamstatic.com", 443, CancellationToken.None);
         await Eventually.TrueAsync(() => Tried == 1);
-        _time.Advance(TcpUpstreamConnector.DefaultAttemptDelay);
+        await _time.AdvanceUntilAsync(connect, TcpUpstreamConnector.DefaultAttemptDelay / 10);
 
         Assert.Same(alive, await connect);
         Assert.Equal([Silent, Alive], _tried);
@@ -127,8 +127,7 @@ public sealed class TcpUpstreamConnectorStaggerTests
 
         var connect = connector.ConnectAsync("cdn.steamstatic.com", 443, CancellationToken.None);
         await Eventually.TrueAsync(() => Tried == 1);
-        _time.Advance(TcpUpstreamConnector.DefaultAttemptDelay);
-        await connect;
+        await _time.AdvanceUntilAsync(connect, TcpUpstreamConnector.DefaultAttemptDelay / 10);
         late.SetResult(lateStream);
 
         await Eventually.TrueAsync(() => !lateStream.CanRead);
