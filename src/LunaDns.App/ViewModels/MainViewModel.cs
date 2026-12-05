@@ -4,6 +4,7 @@ using LunaDns.App.DomainList;
 using LunaDns.App.Features;
 using LunaDns.App.NetworkProfiles;
 using LunaDns.App.Updates;
+using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Features;
@@ -33,6 +34,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     /// <summary>Tự kiểm cập nhật sau khi khởi động xong, để không tranh mạng với lần kiểm kết nối đầu.</summary>
     private static readonly TimeSpan UpdateStartupDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromHours(24);
 
     private readonly AppServices _services;
     private readonly IUserPrompts _prompts;
@@ -88,7 +90,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _prompts = prompts;
         _shell = shell;
         _maintenance = new Maintenance(prompts, shell);
-        UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError);
+        UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
+            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }));
         _quit = quit;
         _tuningCoalescer = new TuningCoalescer(TimeSpan.FromMilliseconds(800), TimeProvider.System, AnyFeatureOn, ApplyTuningLiveAsync);
         _logger = services.LoggerFactory.CreateLogger<MainViewModel>();
@@ -126,6 +129,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
                 _services.LoggerFactory.CreateLogger<NetworkProfileCoordinator>());
             _profiles.Changed += RaiseNetworkProperties;
+            RefreshSavedNetworks();
             _watcher = new NetworkWatcher(networkIdentity, TimeProvider.System);
             _watcher.Changed += s => Dispatcher.UIThread.Post(() => RunProfiles(p => p.OnNetworkChangedAsync(s)));
         }
@@ -522,7 +526,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _ = LoadDomainsSafeAsync();
         _ = StartDomainListAsync();
         _ = ResumeThenCheckAsync();
-        _ = CheckUpdateSilentlyAsync();
+        _ = new UpdateSchedule(TimeProvider.System, UpdateStartupDelay, UpdateInterval).RunAsync(CheckUpdateSilentlyAsync, _lifetime.Token);
     }
 
     /// <summary>
@@ -619,8 +623,23 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public bool RememberPerNetwork => _services.Settings.RememberPerNetwork;
 
+    /// <summary>D4: danh sách mạng đã lưu ở khu Gỡ &amp; dọn, mỗi dòng có nút Quên.</summary>
+    public ObservableCollection<SavedNetworkRowViewModel> SavedNetworks { get; } = [];
+
+    public bool HasSavedNetworks => SavedNetworks.Count > 0;
+
+    private void RefreshSavedNetworks()
+    {
+        if (_profiles is null) return;
+        SavedNetworks.Clear();
+        foreach (var profile in _profiles.SavedNetworks)
+            SavedNetworks.Add(new SavedNetworkRowViewModel(profile, _profiles.ForgetSaved, OnError));
+        OnPropertyChanged(nameof(HasSavedNetworks));
+    }
+
     private void RaiseNetworkProperties()
     {
+        RefreshSavedNetworks();
         OnPropertyChanged(nameof(NetworkLine));
         OnPropertyChanged(nameof(ShowNetworkLine));
         OnPropertyChanged(nameof(ShowNetworkBlocked));
@@ -895,8 +914,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         try
         {
             _summary = await Task.Run(() => _services.ProbeAsync(timeout.Token));
-            // D7: có host không vào được thì xem mạng đã thông chưa; chưa thì dòng kết quả nói "Mạng chưa thông" thay vì "Không vào được".
-            if (_summary.AnyUnreachable) _networkDown = await _services.Connectivity.CheckAsync(timeout.Token) != ConnectivityState.Online;
+            // D7: có host Steam không Ok (hoặc không vào được) thì xem mạng đã thông chưa; chưa thì dòng kết quả nói "Mạng chưa thông" thay vì "Không vào được".
+            if (_summary.AnyLooksOffline) _networkDown = await _services.Connectivity.CheckAsync(timeout.Token) != ConnectivityState.Online;
             ShowGroupProbes(_summary);
             if (_services.LastProbe is { } probe) await ProfileStepAsync(p => p.OnCheckCompletedAsync(probe));
         }
@@ -913,8 +932,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ProbeStatus = Strings.Format(nameof(Strings.CheckedAtFormat), _summary.CheckedAt);
         ProbeLines.Clear();
         foreach (var group in _summary.Groups)
-            ProbeLines.Add(_networkDown && group.Worst == ProbeVerdict.Unreachable ? ProbeLineViewModel.NetworkDown(group) : ProbeLineViewModel.From(group, status));
-        ProbeHint = _networkDown && _summary.AnyUnreachable ? Strings.NetworkDownLine
+            ProbeLines.Add(_networkDown && group.LooksOffline ? ProbeLineViewModel.NetworkDown(group) : ProbeLineViewModel.From(group, status));
+        ProbeHint = _networkDown && _summary.AnyLooksOffline ? Strings.NetworkDownLine
             : _summary.AnyUnreachable ? Strings.UnreachableHint
             : _summary.Groups.All(g => g.Worst == ProbeVerdict.Ok) ? Strings.AllOk
             : string.Empty;
@@ -929,7 +948,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var group = summary.Groups.FirstOrDefault(g => g.Group == row.Group);
             if (group is null) row.ShowProbe(null, null);
-            else if (_networkDown && group.Worst == ProbeVerdict.Unreachable) row.ShowProbe(Strings.NetworkDownLine, Tone.Warning);
+            else if (_networkDown && group.LooksOffline) row.ShowProbe(Strings.NetworkDownLine, Tone.Warning);
             else if (group.Group == DomainGroup.Custom && group.Results.Count(r => r.Verdict == ProbeVerdict.Unreachable) is > 0 and var unhelped)
                 row.ShowProbe(Strings.Format(nameof(Strings.DomainRowProbeUnhelpedFormat), unhelped), Tone.Error);
             else if (group.Worst == ProbeVerdict.Ok) row.ShowProbe(Strings.DomainRowProbeOk, Tone.Good);
@@ -1056,7 +1075,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             var domainList = await Task.Run(_services.GetDomainListAsync);
             var serviceLog = await Task.Run(() => PlatformInfo.ServiceLogAsync(_services));
             var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
-                domainList: domainList, serviceLog: serviceLog));
+                domainList: domainList, serviceLog: serviceLog,
+                settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak)));
             // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
             ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
         }
@@ -1197,11 +1217,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private async Task CheckUpdateAsync() =>
         UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(FetchUpdateAsync, AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
 
-    /// <summary>Chạy một lần mỗi lần mở app; CheckSilentlyAsync không ném nên bỏ Task không sợ mất lỗi.</summary>
-    private async Task CheckUpdateSilentlyAsync()
+    /// <summary>D5: UpdateSchedule gọi lúc mở app rồi mỗi 24 giờ; CheckSilentlyAsync không ném. Bản đã "Bỏ qua" thì không hiện lại.</summary>
+    private async Task CheckUpdateSilentlyAsync(CancellationToken cancellationToken)
     {
-        await Task.Delay(UpdateStartupDelay).ConfigureAwait(true);
-        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, CancellationToken.None).ConfigureAwait(true) is { } update) UpdateBanner.Show(update);
+        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, cancellationToken).ConfigureAwait(true) is { } update)
+            UpdateBanner.Show(update, respectSkip: true);
     }
 
     private static Task<UpdateCheckResult> FetchUpdateAsync(CancellationToken cancellationToken) =>
@@ -1274,7 +1294,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         {
             var before = _services.Settings;
             _services.Settings = change(before);
-            if (TuningSignature(before) != TuningSignature(_services.Settings)) _tuningCoalescer.Request();
+            if (TuningSignature(before) != TuningSignature(_services.Settings))
+            {
+                _tuningCoalescer.Request();
+                _profiles?.OnManualTuningChanged(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
+            }
             if (ShouldRefreshCustomDohStatus(before, _services.Settings, _isSavingCustomDoh)) RefreshCustomDohStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

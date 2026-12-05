@@ -157,7 +157,8 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
             ScheduleRecheck(net);
             return;
         }
-        CancelRecheck();        if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
+        CancelRecheck();
+        if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
         ShowBlocked = true;
         LogBlocked(logger, net.Id.Short);
     }
@@ -206,6 +207,30 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         if (Network is not { } net || !host.RememberPerNetwork) return;
         Save(net, doh, candidate);
         ShowBlocked = false;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// D2: người dùng chỉnh tay Nâng cao. Mạng hiện tại đã có hồ sơ thì hồ sơ theo giá trị mới, để đổi mạng qua lại
+    /// không áp lại cấu hình cũ. Chưa có hồ sơ thì không tạo: hồ sơ chỉ ra đời sau Kiểm tra đạt hoặc Tìm cấu hình.
+    /// </summary>
+    public void OnManualTuningChanged(DohProvider doh, TuneCandidate candidate)
+    {
+        if (Network is not { } net || !host.RememberPerNetwork || store.Find(net.Id.Value) is not { } profile) return;
+        var now = time.GetUtcNow();
+        Guard(net, () => store.Upsert(profile with { Doh = doh, Candidate = candidate, Stale = false, LastSeen = now }));
+        LogManualUpdated(logger, net.Id.Short);
+        Changed?.Invoke();
+    }
+
+    /// <summary>D4: mọi mạng đã lưu, mới dùng trước, cho danh sách ở mục Bảo trì.</summary>
+    public IReadOnlyList<NetworkProfile> SavedNetworks => [.. store.All.OrderByDescending(p => p.LastSeen)];
+
+    /// <summary>D4: quên một mạng trong danh sách (không nhất thiết là mạng hiện tại).</summary>
+    public void ForgetSaved(string id)
+    {
+        Guard(Network, () => store.Remove(id));
+        if (Network?.Id.Value == id) _applied = false;
         Changed?.Invoke();
     }
 
@@ -265,6 +290,9 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: chưa thông mạng, kiểm lại sau")]
     private static partial void LogNotConnected(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: đã cập nhật theo chỉnh tay ở Nâng cao")]
+    private static partial void LogManualUpdated(ILogger logger, string network);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra bị chặn")]
     private static partial void LogBlocked(ILogger logger, string network);

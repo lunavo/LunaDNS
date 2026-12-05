@@ -10,12 +10,13 @@ namespace LunaDns.App;
 /// <summary>
 /// Ghi LunaDNS-report-&lt;ts&gt;.txt (spec 4.9) dạng UTF-8 có BOM để Notepad cũ đọc đúng tiếng Việt.
 /// <paramref name="serviceLog"/>: đuôi log của dịch vụ nền macOS (F3); null trên Windows.
+/// <paramref name="settings"/>: cấu hình đang dùng (D6), đã rút gọn, không có URL DoH tự nhập đầy đủ.
 /// Bản Windows đọc journal bằng JsonFileJournalStore: file hỏng sẽ bị đổi tên .corrupt-&lt;ts&gt; (KH5 quyết định 15).
 /// </summary>
 internal static partial class ReportWriter
 {
     public static string Write(AppPaths paths, IReadOnlyList<ProbeResult>? probe, IPlatformDiagnostics diagnostics, DateTimeOffset? time = null,
-        DomainListState? domainList = null, IReadOnlyList<string>? serviceLog = null)
+        DomainListState? domainList = null, IReadOnlyList<string>? serviceLog = null, DiagnosticSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -32,7 +33,8 @@ internal static partial class ReportWriter
             RollingFileLoggerProvider.ReadTail(paths.LogDirectory, DiagnosticReport.LogLines),
             diagnostics.Labels,
             domainList,
-            serviceLog);
+            serviceLog,
+            settings);
         var text = DiagnosticReport.Build(input, new Redactor(Environment.UserName, Environment.MachineName));
 
         Directory.CreateDirectory(paths.ReportDirectory);

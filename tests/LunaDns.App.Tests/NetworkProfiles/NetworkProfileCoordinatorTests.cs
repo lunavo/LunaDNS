@@ -193,6 +193,81 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task ManualTuningChange_UpdatesProfileOfCurrentNetwork_SoSwitchingBackKeepsIt()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        Assert.Single(_host.Applied);
+
+        _coordinator.OnManualTuningChanged(DohProvider.Quad9, TuneCandidate.Default);
+        Assert.Equal((DohProvider.Quad9, TuneCandidate.Default), (_store.Find(Home.Id.Value)!.Doh, _store.Find(Home.Id.Value)!.Candidate));
+
+        _host.Tuning = new TuningState(DohProvider.Quad9, TuneCandidate.Default); // người dùng đã chỉnh tay và đã áp nóng
+        await _coordinator.OnNetworkChangedAsync(null);
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        Assert.Single(_host.Applied); // không áp lại cấu hình cũ (Google, Mid)
+    }
+
+    [Fact]
+    public async Task ManualTuningChange_IgnoredWithoutProfileOrWhenRememberIsOff()
+    {
+        await _coordinator.OnNetworkChangedAsync(null);
+        _coordinator.OnManualTuningChanged(DohProvider.Quad9, Mid);
+        Assert.Empty(_store.All);
+
+        _host.NextProbe = All(ProbeVerdict.Ok);
+        await _coordinator.OnNetworkChangedAsync(Home); // Kiểm tra đạt: lưu
+        var saved = _store.Find(Home.Id.Value)!;
+        _host.Remember = false;
+        _coordinator.OnManualTuningChanged(DohProvider.Google, Mid);
+        Assert.Equal(saved, _store.Find(Home.Id.Value));
+    }
+
+    [Fact]
+    public async Task ManualTuningChange_ClearsStaleFlag()
+    {
+        Save(Home, DohProvider.Google, Mid, stale: true);
+        _host.Remember = false; // chỉ đặt mạng hiện tại, không chạy Kiểm tra ngầm
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Remember = true;
+
+        _coordinator.OnManualTuningChanged(DohProvider.Quad9, Mid);
+
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+    }
+
+    [Fact]
+    public void SavedNetworks_lists_newest_first_and_ForgetSaved_removes_only_that_one()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _time.Advance(TimeSpan.FromDays(1));
+        Save(Phone, DohProvider.Quad9, TuneCandidate.Default);
+        var changed = 0;
+        _coordinator.Changed += () => changed++;
+
+        Assert.Equal([Phone.Id.Value, Home.Id.Value], _coordinator.SavedNetworks.Select(p => p.Id));
+
+        _coordinator.ForgetSaved(Phone.Id.Value);
+
+        Assert.Equal([Home.Id.Value], _coordinator.SavedNetworks.Select(p => p.Id));
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public async Task ForgetSaved_of_the_current_network_clears_its_status()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        Assert.True(_coordinator.HasProfile);
+
+        _coordinator.ForgetSaved(Home.Id.Value);
+
+        Assert.False(_coordinator.HasProfile);
+        Assert.DoesNotContain("đã dùng cấu hình đã lưu", _coordinator.StatusLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task StoreWriteFailure_DoesNotThrow()
     {
         var bad = Path.Combine(_dir, "bad");

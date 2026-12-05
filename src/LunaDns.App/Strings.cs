@@ -46,6 +46,7 @@ internal static class Strings
     public static string DomainRejectLimitFormat => Get(nameof(DomainRejectLimitFormat));
     public static string AllOk => Get(nameof(AllOk));
     public static string NetworkDownLine => Get(nameof(NetworkDownLine));
+    public static string DnsSkippedWarningFormat => Get(nameof(DnsSkippedWarningFormat));
     public static string UnreachableHint => Get(nameof(UnreachableHint));
     public static string ApplyRecommendedButton => Get(nameof(ApplyRecommendedButton));
     public static string TuneButton => Get(nameof(TuneButton));
@@ -69,6 +70,10 @@ internal static class Strings
     public static string ForgetNetwork => Get(nameof(ForgetNetwork));
     public static string RememberPerNetworkSwitch => Get(nameof(RememberPerNetworkSwitch));
     public static string RememberPerNetworkHint => Get(nameof(RememberPerNetworkHint));
+    public static string SavedNetworksTitle => Get(nameof(SavedNetworksTitle));
+    public static string SavedNetworkDetailFormat => Get(nameof(SavedNetworkDetailFormat));
+    public static string SavedNetworkStale => Get(nameof(SavedNetworkStale));
+    public static string ForgetSavedNetwork => Get(nameof(ForgetSavedNetwork));
     public static string ClearNetworkProfiles => Get(nameof(ClearNetworkProfiles));
     public static string ClearNetworkProfilesTitle => Get(nameof(ClearNetworkProfilesTitle));
     public static string ClearNetworkProfilesText => Get(nameof(ClearNetworkProfilesText));
@@ -98,6 +103,8 @@ internal static class Strings
     public static string UpdateCheckFailed => Get(nameof(UpdateCheckFailed));
     public static string UpdateBannerFormat => Get(nameof(UpdateBannerFormat));
     public static string UpdateDownloadButton => Get(nameof(UpdateDownloadButton));
+    public static string UpdateReleaseNotesButton => Get(nameof(UpdateReleaseNotesButton));
+    public static string UpdateSkipButton => Get(nameof(UpdateSkipButton));
     public static string UpdateDismissTooltip => Get(nameof(UpdateDismissTooltip));
     public static string UninstallButton => Get(nameof(UninstallButton));
     public static string ZoneCheck => Get(nameof(ZoneCheck));

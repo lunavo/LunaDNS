@@ -10,7 +10,10 @@ public sealed class UpdateBannerViewModelTests
     private readonly FakeShell _shell = new();
     private readonly List<Exception> _errors = [];
 
-    private UpdateBannerViewModel Create() => new(_shell, new Version(0, 9, 0, 0), _errors.Add);
+    private string? _skipped;
+
+    private UpdateBannerViewModel Create() =>
+        new(_shell, new Version(0, 9, 0, 0), _errors.Add, () => _skipped, v => _skipped = v);
 
     private static UpdateCheckResult Newer() => new(UpdateStatus.NewerAvailable, new Version(0, 9, 1), Url);
 
@@ -74,6 +77,54 @@ public sealed class UpdateBannerViewModelTests
         Assert.False(banner.IsVisible);
 
         banner.Show(Newer());
+        Assert.True(banner.IsVisible);
+    }
+
+    [Fact]
+    public void ReleaseNotes_opens_release_page_and_keeps_banner()
+    {
+        var banner = Create();
+        banner.Show(Newer());
+
+        banner.ReleaseNotesCommand.Execute(null);
+
+        Assert.Equal([Url], _shell.Urls);
+        Assert.True(banner.IsVisible);
+    }
+
+    [Fact]
+    public void Skip_hides_banner_and_remembers_the_version()
+    {
+        var banner = Create();
+        banner.Show(Newer());
+
+        banner.SkipCommand.Execute(null);
+
+        Assert.False(banner.IsVisible);
+        Assert.Equal("0.9.1", _skipped);
+    }
+
+    [Fact]
+    public void Skipped_version_stays_hidden_on_silent_check_but_a_newer_one_shows()
+    {
+        _skipped = "0.9.1";
+        var banner = Create();
+
+        banner.Show(Newer(), respectSkip: true);
+        Assert.False(banner.IsVisible);
+
+        banner.Show(new UpdateCheckResult(UpdateStatus.NewerAvailable, new Version(0, 9, 2), Url), respectSkip: true);
+        Assert.True(banner.IsVisible);
+    }
+
+    [Fact]
+    public void Manual_check_shows_even_a_skipped_version()
+    {
+        _skipped = "0.9.1";
+        var banner = Create();
+
+        banner.Show(Newer());
+
         Assert.True(banner.IsVisible);
     }
 
