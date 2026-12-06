@@ -61,6 +61,7 @@
   <data name="UpToDateFormat" xml:space="preserve"><value>Bạn đang dùng LunaDNS {0}, bản mới nhất.</value></data>
   <data name="UpdateCheckFailed" xml:space="preserve"><value>Không kiểm tra được cập nhật. Thử lại sau, hoặc mở trang Releases của LunaDNS trên GitHub.</value></data>
   <data name="UpdateBannerFormat" xml:space="preserve"><value>Đã có LunaDNS {0} (bạn đang dùng {1}).</value></data>
+  <data name="UpdateRestoreFailed" xml:space="preserve"><value>Chưa khôi phục hết DNS nên LunaDNS chưa cập nhật và sẽ thoát. Mở lại LunaDNS rồi thử cập nhật lần nữa.</value></data>
   <data name="UpdateDownloadButton" xml:space="preserve"><value>Tải</value></data>
   <data name="UpdateReleaseNotesButton" xml:space="preserve"><value>Xem ghi chú</value></data>
   <data name="UpdateSkipButton" xml:space="preserve"><value>Bỏ qua bản này</value></data>

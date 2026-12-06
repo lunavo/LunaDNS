@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using LunaDns.App.Updates;
 using LunaDns.Platform.Windows;
 using LunaDns.Platform.Windows.Diagnostics;
 using LunaDns.Platform.Windows.Install;
@@ -69,7 +70,14 @@ internal static partial class Program
         var loggerFactory = AppServices.CreateLoggerFactory(paths);
         var services = new AppServices(paths, WindowsNetworkConfigurator.CreateDefault(loggerFactory), loggerFactory);
         if (aclError is not null) LogAclFailed(loggerFactory.CreateLogger(nameof(Program)), aclError);
-        return RunGui(args, instance, services);
+        var code = RunGui(args, instance, services);
+        // Spec 0.15.0: GUI đã thoát và AppServices đã hoàn tác; Setup chờ PID này thoát hẳn rồi mới cài.
+        if (UpdateHandoff.Take() is { } update)
+        {
+            using var setupLogs = AppServices.CreateLoggerFactory(paths);
+            SetupLauncher.Start(update, paths.LogDirectory, Environment.ProcessId, setupLogs.CreateLogger(nameof(SetupLauncher)));
+        }
+        return code;
     }
 
     private static int RunCleanup(AppPaths paths)

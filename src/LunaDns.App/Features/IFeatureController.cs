@@ -32,6 +32,8 @@ internal enum ShutdownReason
     UserQuit,
     /// <summary>Đăng xuất, khởi động lại, tắt máy.</summary>
     SessionEnd,
+    /// <summary>Thoát để cài bản mới (spec 0.15.0, chỉ Windows): hoàn tác như UserQuit nhưng giữ wanted để FeatureResumer bật lại.</summary>
+    Update,
 }
 
 /// <summary>Giá trị đặc biệt của <see cref="IFeatureController.ShutdownAsync"/>.</summary>

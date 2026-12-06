@@ -48,4 +48,7 @@ internal static partial class PlatformInfo
         ArgumentNullException.ThrowIfNull(paths);
         return new Updates.UpdateFolder(Path.Combine(paths.DataDirectory, "updates"), p => Directory.CreateDirectory(p));
     }
+
+    public static partial Updates.IUpdateInstaller? CreateUpdateInstaller(Func<Task> quitForUpdate, ISystemShell shell) =>
+        new DmgUpdateOpener(shell);
 }

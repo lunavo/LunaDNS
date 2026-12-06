@@ -40,4 +40,10 @@ internal static partial class PlatformInfo
 
     /// <summary>Thư mục {DataDirectory}/updates cho bản cài tải về; Windows tạo với ACL chỉ admin ghi.</summary>
     public static partial Updates.UpdateFolder CreateUpdateFolder(AppPaths paths);
+
+    /// <summary>
+    /// Cài bản mới đã xác minh (spec 0.15.0). Windows đã cài: Setup im lặng sau khi thoát. Windows portable: null (nút "Tải" mở trang Release).
+    /// macOS: mở .dmg trong Finder.
+    /// </summary>
+    public static partial Updates.IUpdateInstaller? CreateUpdateInstaller(Func<Task> quitForUpdate, ISystemShell shell);
 }

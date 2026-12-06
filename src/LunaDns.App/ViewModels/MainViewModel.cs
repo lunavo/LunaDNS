@@ -46,6 +46,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private readonly ILogger _logger;
     private readonly DispatcherTimer _timer;
     private readonly Func<Task<ServiceInstallResult>>? _installService;
+    /// <summary>Spec 0.15.0: null ⇒ bản portable, nút "Tải" mở trang Release. Task 6 nối vào dải báo.</summary>
+    private readonly Updates.IUpdateInstaller? _updateInstaller;
     private (bool Dns, bool Proxy, ControllerAvailability Availability, bool Outdated) _shown;
     private bool _polling;
     private ProbeSummary? _summary;
@@ -99,9 +101,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
     public MainViewModel(AppServices services, IUserPrompts prompts, ISystemShell shell, Func<Task> quit,
         Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null,
-        AppNotifications? notifications = null)
+        AppNotifications? notifications = null, Updates.IUpdateInstaller? updateInstaller = null)
     {
         _installService = installService;
+        _updateInstaller = updateInstaller;
         _notifications = notifications;
         _services = services;
         _route = new RouteMonitor((features, token) => Task.Run(() => _services.CheckRouteAsync(features, token), token));

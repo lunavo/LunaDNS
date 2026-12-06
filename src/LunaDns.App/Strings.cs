@@ -103,6 +103,7 @@ internal static class Strings
     public static string UpToDateFormat => Get(nameof(UpToDateFormat));
     public static string UpdateCheckFailed => Get(nameof(UpdateCheckFailed));
     public static string UpdateBannerFormat => Get(nameof(UpdateBannerFormat));
+    public static string UpdateRestoreFailed => Get(nameof(UpdateRestoreFailed));
     public static string UpdateDownloadButton => Get(nameof(UpdateDownloadButton));
     public static string UpdateReleaseNotesButton => Get(nameof(UpdateReleaseNotesButton));
     public static string UpdateSkipButton => Get(nameof(UpdateSkipButton));

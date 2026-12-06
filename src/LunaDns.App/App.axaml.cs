@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using LunaDns.App.Notifications;
+using LunaDns.App.Updates;
 using LunaDns.App.ViewModels;
 using LunaDns.Core.Features;
 using LunaDns.App.Views;
@@ -52,8 +53,9 @@ internal sealed partial class App : Application, IDisposable
 
             var prompts = new DialogPrompts(() => ShowWindow());
             var notifications = new AppNotifications(new NotificationGate(TimeProvider.System, CreateNotifier(Services.LoggerFactory), IsWindowActive));
-            _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity(),
-                PlatformInfo.CreateAutostart(Services.Paths), notifications);
+            var shell = new SystemShell();
+            _viewModel = new MainViewModel(Services, prompts, shell, QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity(),
+                PlatformInfo.CreateAutostart(Services.Paths), notifications, PlatformInfo.CreateUpdateInstaller(QuitForUpdateAsync, shell));
             _window = new MainWindow { DataContext = _viewModel };
             _window.PropertyChanged += OnWindowPropertyChanged;
             desktop.MainWindow = _window;
@@ -264,6 +266,26 @@ internal sealed partial class App : Application, IDisposable
         var result = await Task.Run(() => Services!.ShutdownAsync(Features.ShutdownReason.UserQuit));
         if (result == Features.ShutdownOutcome.Unknown) await new DialogPrompts(() => ShowWindow()).InformAsync(Strings.AppTitle, Strings.RestoreUnknown);
         else if (result > 0) await new DialogPrompts(() => ShowWindow()).InformAsync(Strings.AppTitle, Strings.RestoreFailed);
+        CloseTray();
+        _desktop!.Shutdown();
+    }
+
+    /// <summary>
+    /// Spec 0.15.0: Thoát &amp; khôi phục để cài bản mới (giữ wanted). Settle chạy TRƯỚC Shutdown vì mã sau Shutdown có thể không chạy.
+    /// Hoàn tác chưa sạch (Unknown hoặc còn mục lỗi) ⇒ bỏ bản cài chờ chạy, báo, vẫn thoát như QuitAsync.
+    /// </summary>
+    private async Task QuitForUpdateAsync()
+    {
+        // Đường thoát khác đang chạy và không kiểm kết quả hoàn tác cho bản cài: bỏ bản cài chờ chạy.
+        if (Interlocked.Exchange(ref _shuttingDown, 1) == 1)
+        {
+            UpdateHandoff.Settle(restored: false);
+            return;
+        }
+        var result = await Task.Run(() => Services!.ShutdownAsync(Features.ShutdownReason.Update));
+        var restored = result == 0;
+        UpdateHandoff.Settle(restored);
+        if (!restored) await new DialogPrompts(() => ShowWindow()).InformAsync(Strings.AppTitle, Strings.UpdateRestoreFailed);
         CloseTray();
         _desktop!.Shutdown();
     }

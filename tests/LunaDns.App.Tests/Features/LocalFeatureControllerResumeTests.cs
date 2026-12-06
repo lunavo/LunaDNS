@@ -50,6 +50,24 @@ public sealed class LocalFeatureControllerResumeTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_shutdown_keeps_wanted_for_resume()
+    {
+        await using (var first = CreateServices())
+        {
+            await first.Features.EnableAsync(Feature.SniProxy);
+            await first.ShutdownAsync(ShutdownReason.Update);
+            Assert.False(first.Features.Status.SniProxy);
+        }
+
+        await using var second = CreateServices();
+        Assert.False(second.Features.Status.SniProxy);
+        await second.Features.ResumeAsync();
+
+        Assert.True(second.Features.Status.SniProxy);
+        Assert.Equal(new WantedFeatures(false, true), SavedWanted());
+    }
+
+    [Fact]
     public async Task User_quit_forgets_so_next_start_enables_nothing()
     {
         await using (var first = CreateServices())

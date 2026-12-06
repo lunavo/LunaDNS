@@ -46,4 +46,7 @@ internal static partial class PlatformInfo
         // Chỉ SYSTEM/Administrators ghi được: Setup chạy quyền admin từ thư mục này (spec 0.15.0).
         return new Updates.UpdateFolder(Path.Combine(paths.DataDirectory, "updates"), p => new DirectoryInfo(p).Create(DataDirectoryAcl.Build()));
     }
+
+    public static partial Updates.IUpdateInstaller? CreateUpdateInstaller(Func<Task> quitForUpdate, ISystemShell shell) =>
+        CanUninstall() ? new SetupUpdateInstaller(quitForUpdate) : null; // portable ⇒ null ⇒ nút "Tải" như cũ
 }
