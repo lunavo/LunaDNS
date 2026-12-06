@@ -87,10 +87,14 @@
         <PathIcon Classes="tone info" VerticalAlignment="Center" Margin="0,0,8,0" />
         <TextBlock Grid.Column="1" Text="{Binding UpdateBanner.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
         <Button Grid.Column="2" Classes="accent" Margin="8,0,0,0" VerticalAlignment="Center"
-                Command="{Binding UpdateBanner.OpenCommand}">
-          <TextBlock Text="{x:Static app:Strings.UpdateDownloadButton}" />
+                Command="{Binding UpdateBanner.OpenCommand}" IsEnabled="{Binding !UpdateBanner.IsBusy}">
+          <TextBlock Text="{Binding UpdateBanner.PrimaryButtonText}" />
         </Button>
         <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0">
+          <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding UpdateBanner.Status}"
+                     IsVisible="{Binding UpdateBanner.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Button Margin="0,0,8,0" Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.CancelCommand}"
+                  IsVisible="{Binding UpdateBanner.IsBusy}" Content="{x:Static app:Strings.UpdateCancelButton}" />
           <Button Margin="0,0,8,0" Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.ReleaseNotesCommand}"
                   Content="{x:Static app:Strings.UpdateReleaseNotesButton}" />
           <Button Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.SkipCommand}"

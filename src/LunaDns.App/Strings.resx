@@ -62,6 +62,13 @@
   <data name="UpdateCheckFailed" xml:space="preserve"><value>Không kiểm tra được cập nhật. Thử lại sau, hoặc mở trang Releases của LunaDNS trên GitHub.</value></data>
   <data name="UpdateBannerFormat" xml:space="preserve"><value>Đã có LunaDNS {0} (bạn đang dùng {1}).</value></data>
   <data name="UpdateRestoreFailed" xml:space="preserve"><value>Chưa khôi phục hết DNS nên LunaDNS chưa cập nhật và sẽ thoát. Mở lại LunaDNS rồi thử cập nhật lần nữa.</value></data>
+  <data name="UpdateInstallButton" xml:space="preserve"><value>Cập nhật</value></data>
+  <data name="UpdateConfirm" xml:space="preserve"><value>Cài LunaDNS {0}? LunaDNS sẽ khôi phục DNS, cài bản mới rồi tự mở lại và bật lại các tính năng đang dùng.</value></data>
+  <data name="UpdateDownloadingFormat" xml:space="preserve"><value>Đang tải LunaDNS {0}… {1}%</value></data>
+  <data name="UpdateCancelButton" xml:space="preserve"><value>Huỷ</value></data>
+  <data name="UpdateDownloadFailed" xml:space="preserve"><value>Không tải được bản cập nhật. Kiểm tra mạng rồi thử lại.</value></data>
+  <data name="UpdateVerifyFailed" xml:space="preserve"><value>Không xác minh được chữ ký của bản {0}, LunaDNS không cài. Đừng tải tay từ nguồn khác; xem trang Release hoặc báo cho tác giả.</value></data>
+  <data name="UpdateMacDragHint" xml:space="preserve"><value>Đã tải và kiểm chữ ký. Thoát LunaDNS, kéo LunaDNS vào Applications rồi mở lại.</value></data>
   <data name="UpdateDownloadButton" xml:space="preserve"><value>Tải</value></data>
   <data name="UpdateReleaseNotesButton" xml:space="preserve"><value>Xem ghi chú</value></data>
   <data name="UpdateSkipButton" xml:space="preserve"><value>Bỏ qua bản này</value></data>

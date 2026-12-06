@@ -14,24 +14,46 @@ internal sealed class UpdateBannerViewModel : ObservableObject
     private readonly Action<string> _saveSkippedVersion;
     private readonly BannerQueue? _queue;
     private UpdateCheckResult? _update;
+    private readonly Func<Version, IProgress<int>, CancellationToken, Task<DownloadResult>>? _download;
+    private readonly IUpdateInstaller? _installer;
+    private readonly IUserPrompts? _prompts;
+    private Action? _cancel;
+    private bool _busy;
+    private string? _status;
 
     /// <param name="skippedVersion">Phiên bản đã "Bỏ qua bản này" (D5); null nếu chưa. Bản mới hơn nữa vẫn báo.</param>
     /// <param name="saveSkippedVersion">Lưu phiên bản bỏ qua vào settings.</param>
     public UpdateBannerViewModel(ISystemShell shell, Version current, Action<Exception> onError,
-        Func<string?>? skippedVersion = null, Action<string>? saveSkippedVersion = null, BannerQueue? queue = null)
+        Func<string?>? skippedVersion = null, Action<string>? saveSkippedVersion = null, BannerQueue? queue = null,
+        Func<Version, IProgress<int>, CancellationToken, Task<DownloadResult>>? download = null,
+        IUpdateInstaller? installer = null, IUserPrompts? prompts = null)
     {
+        _download = download;
+        _installer = installer;
+        _prompts = prompts;
         _queue = queue;
         _shell = shell;
         _current = UpdateChecker.Normalize(current).ToString();
         _skippedVersion = skippedVersion ?? (() => null);
         _saveSkippedVersion = saveSkippedVersion ?? (_ => { });
-        OpenCommand = new AsyncCommand(OpenAsync, onError);
+        OpenCommand = new AsyncCommand(PrimaryAsync, onError);
+        CancelCommand = new AsyncCommand(CancelAsync, onError);
         ReleaseNotesCommand = new AsyncCommand(OpenAsync, onError);
         SkipCommand = new AsyncCommand(SkipAsync, onError);
         DismissCommand = new AsyncCommand(DismissAsync, onError);
     }
 
     public AsyncCommand OpenCommand { get; }
+
+    public AsyncCommand CancelCommand { get; }
+
+    public bool CanSelfUpdate => _download is not null && _installer is not null && _prompts is not null;
+
+    public string PrimaryButtonText => CanSelfUpdate ? Strings.UpdateInstallButton : Strings.UpdateDownloadButton;
+
+    public bool IsBusy => _busy;
+
+    public string? Status => _status;
 
     /// <summary>D5: "Xem ghi chú", mở trang Release của bản mới.</summary>
     public AsyncCommand ReleaseNotesCommand { get; }
@@ -68,12 +90,71 @@ internal sealed class UpdateBannerViewModel : ObservableObject
 
     private Task DismissAsync()
     {
+        _cancel?.Invoke();
         Set(null);
         return Task.CompletedTask;
     }
 
+    private Task PrimaryAsync() => CanSelfUpdate ? InstallAsync() : OpenAsync();
+
+    private async Task InstallAsync()
+    {
+        if (_busy || _update?.Latest is not { } latest) return;
+        if (!await _prompts!.ConfirmAsync(Strings.AppTitle, Strings.Format(nameof(Strings.UpdateConfirm), latest)).ConfigureAwait(true)) return;
+        using var cts = new CancellationTokenSource();
+        _cancel = cts.Cancel;
+        SetBusy(true);
+        SetStatus(Strings.Format(nameof(Strings.UpdateDownloadingFormat), latest, 0));
+        try
+        {
+            var result = await _download!(latest, new InlineProgress(p => SetStatus(Strings.Format(nameof(Strings.UpdateDownloadingFormat), latest, p))), cts.Token)
+                .ConfigureAwait(true);
+            switch (result.Outcome)
+            {
+                case DownloadOutcome.Ready:
+                    SetStatus(await _installer!.InstallAsync(result.Update!).ConfigureAwait(true) == UpdateInstallOutcome.Opened ? Strings.UpdateMacDragHint : null);
+                    break;
+                case DownloadOutcome.NoManifest:
+                    SetStatus(null);
+                    await OpenAsync().ConfigureAwait(true);
+                    break;
+                case DownloadOutcome.Network:
+                    SetStatus(Strings.UpdateDownloadFailed);
+                    break;
+                default: // Invalid, HashMismatch, NoPackage
+                    SetStatus(Strings.Format(nameof(Strings.UpdateVerifyFailed), latest));
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            SetStatus(null);
+        }
+        finally
+        {
+            _cancel = null;
+            SetBusy(false);
+        }
+    }
+
+    private Task CancelAsync()
+    {
+        _cancel?.Invoke();
+        return Task.CompletedTask;
+    }
+
+    private void SetBusy(bool busy) { _busy = busy; OnPropertyChanged(nameof(IsBusy)); }
+
+    private void SetStatus(string? status) { _status = status; OnPropertyChanged(nameof(Status)); }
+
+    private sealed class InlineProgress(Action<int> report) : IProgress<int>
+    {
+        public void Report(int value) => report(value);
+    }
+
     private void Set(UpdateCheckResult? update)
     {
+        if (!_busy && !Equals(_update?.Latest, update?.Latest)) SetStatus(null);
         _update = update;
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(Text));

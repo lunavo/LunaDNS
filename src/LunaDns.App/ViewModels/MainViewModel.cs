@@ -14,6 +14,7 @@ using LunaDns.Core.Platform;
 using LunaDns.Core.Probing;
 using LunaDns.Core.Settings;
 using LunaDns.Core.Tls;
+using LunaDns.Core.Updates;
 using Microsoft.Extensions.Logging;
 
 namespace LunaDns.App.ViewModels;
@@ -28,6 +29,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private static readonly HttpClient UpdateDownloadHttp = new() { Timeout = TimeSpan.FromMinutes(10) };
     private static readonly HttpClient DomainListHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(2);
 
@@ -47,7 +49,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private readonly DispatcherTimer _timer;
     private readonly Func<Task<ServiceInstallResult>>? _installService;
     /// <summary>Spec 0.15.0: null ⇒ bản portable, nút "Tải" mở trang Release. Task 6 nối vào dải báo.</summary>
-    private readonly Updates.IUpdateInstaller? _updateInstaller;
+    private readonly UpdateFolder _updateFolder;
     private (bool Dns, bool Proxy, ControllerAvailability Availability, bool Outdated) _shown;
     private bool _polling;
     private ProbeSummary? _summary;
@@ -104,7 +106,6 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         AppNotifications? notifications = null, Updates.IUpdateInstaller? updateInstaller = null)
     {
         _installService = installService;
-        _updateInstaller = updateInstaller;
         _notifications = notifications;
         _services = services;
         _route = new RouteMonitor((features, token) => Task.Run(() => _services.CheckRouteAsync(features, token), token));
@@ -118,8 +119,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _shell = shell;
         _enabler = new FeatureEnabler(EnableViaServiceAsync, prompts.ConfirmAsync);
         _maintenance = new Maintenance(prompts, shell, autostart);
+        _updateFolder = PlatformInfo.CreateUpdateFolder(services.Paths);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
-            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners);
+            () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners,
+            updateInstaller is null ? null : DownloadUpdateAsync, updateInstaller, updateInstaller is null ? null : prompts);
         SteamHint = new SteamRestartHintViewModel(shell, Banners, () => _services.Settings.SteamRestartHintShown,
             () => SaveSettings(s => s with { SteamRestartHintShown = true }), OnError);
         Banners.Changed += (_, _) => RaiseBannerProperties();
@@ -744,6 +747,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _ = LoadDomainsSafeAsync();
         _ = StartDomainListAsync();
         _ = ResumeThenCheckAsync();
+        _ = Task.Run(_updateFolder.TryClear);
         _ = new UpdateSchedule(TimeProvider.System, UpdateStartupDelay, UpdateInterval).RunAsync(CheckUpdateSilentlyAsync, _lifetime.Token);
     }
 
@@ -1501,6 +1505,14 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, cancellationToken).ConfigureAwait(true) is { } update)
             UpdateBanner.Show(update, respectSkip: true);
+    }
+
+    private Task<DownloadResult> DownloadUpdateAsync(Version latest, IProgress<int> progress, CancellationToken cancellationToken)
+    {
+        var onUi = new Progress<int>(progress.Report);
+        return Task.Run(() => new UpdateDownloader(UpdateDownloadHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, _updateFolder,
+                v => UpdatePackage.AssetName(v, OperatingSystem.IsMacOS(), System.Runtime.InteropServices.RuntimeInformation.OSArchitecture))
+            .DownloadAsync(latest, onUi, cancellationToken), cancellationToken);
     }
 
     private static Task<UpdateCheckResult> FetchUpdateAsync(CancellationToken cancellationToken) =>

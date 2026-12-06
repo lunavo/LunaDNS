@@ -146,6 +146,115 @@ public sealed class UpdateBannerViewModelTests
         Assert.True(banner.IsVisible);
     }
 
+    private readonly FakePrompts _prompts = new();
+    private readonly FakeInstaller _installer = new();
+    private DownloadResult _download = new(DownloadOutcome.Network);
+    private readonly List<Version> _downloads = [];
+
+    private UpdateBannerViewModel CreateSelf() =>
+        new(_shell, new Version(0, 9, 0, 0), _errors.Add, () => _skipped, v => _skipped = v, null,
+            (v, p, ct) => { _downloads.Add(v); p.Report(50); return Task.FromResult(_download); }, _installer, _prompts);
+
+    [Fact]
+    public void Button_text_depends_on_self_update()
+    {
+        Assert.Equal(Strings.UpdateDownloadButton, Create().PrimaryButtonText);
+        Assert.Equal(Strings.UpdateInstallButton, CreateSelf().PrimaryButtonText);
+    }
+
+    [Fact]
+    public async Task Declined_confirmation_downloads_nothing()
+    {
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        _prompts.Answer = false;
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Empty(_downloads);
+    }
+
+    [Fact]
+    public async Task Ready_update_goes_to_installer()
+    {
+        using var temp = new TempDirectory();
+        var path = Path.Combine(temp.Path, "s.exe");
+        File.WriteAllText(path, "x");
+        var update = new VerifiedUpdate(path, new Version(0, 9, 1), new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+        _download = new(DownloadOutcome.Ready, update);
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Equal([new Version(0, 9, 1)], _downloads);
+        Assert.Same(update, _installer.Installed);
+        update.Dispose();
+    }
+
+    [Fact]
+    public async Task Mac_opened_shows_drag_hint()
+    {
+        using var temp = new TempDirectory();
+        var path = Path.Combine(temp.Path, "a.dmg");
+        File.WriteAllText(path, "x");
+        _download = new(DownloadOutcome.Ready, new VerifiedUpdate(path, new Version(0, 9, 1), new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)));
+        _installer.Outcome = UpdateInstallOutcome.Opened;
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Equal(Strings.UpdateMacDragHint, banner.Status);
+        _installer.Installed!.Dispose();
+    }
+
+    [Fact]
+    public async Task No_manifest_falls_back_to_release_page()
+    {
+        _download = new(DownloadOutcome.NoManifest);
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Equal([Url], _shell.Urls);
+        Assert.Null(banner.Status);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task Verification_failure_warns_and_installs_nothing(int outcome)
+    {
+        _download = new((DownloadOutcome)outcome);
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Equal(Strings.Format(nameof(Strings.UpdateVerifyFailed), "0.9.1"), banner.Status);
+        Assert.Null(_installer.Installed);
+        Assert.Empty(_shell.Urls);
+        Assert.False(banner.IsBusy);
+    }
+
+    [Fact]
+    public async Task Network_failure_says_retry()
+    {
+        var banner = CreateSelf();
+        banner.Show(Newer());
+        await banner.OpenCommand.ExecuteAsync();
+        Assert.Equal(Strings.UpdateDownloadFailed, banner.Status);
+    }
+
+    private sealed class FakePrompts : IUserPrompts
+    {
+        public bool Answer { get; set; } = true;
+        public Task<bool> ConfirmAsync(string title, string message) => Task.FromResult(Answer);
+        public Task InformAsync(string title, string message) => Task.CompletedTask;
+        public Task ShowDomainListAsync(string title, IReadOnlyList<LunaDns.Core.Domains.CatalogEntry> entries, DateTimeOffset? issued) => throw new NotSupportedException();
+        public Task<bool> EditCustomDomainsAsync(CustomDomainsViewModel vm) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeInstaller : IUpdateInstaller
+    {
+        public VerifiedUpdate? Installed { get; private set; }
+        public UpdateInstallOutcome Outcome { get; set; } = UpdateInstallOutcome.Quitting;
+        public Task<UpdateInstallOutcome> InstallAsync(VerifiedUpdate update) { Installed = update; return Task.FromResult(Outcome); }
+    }
+
     private sealed class FakeShell : ISystemShell
     {
         public List<string> Urls { get; } = [];
