@@ -55,11 +55,15 @@ internal sealed partial class WindowsToastNotifier(ILogger<WindowsToastNotifier>
             Check(Marshal.QueryInterface(doc, ref ioGuid, out var io));
             releases.Add(io);
             ((IXmlDocumentIO)Marshal.GetObjectForIUnknown(io)).LoadXml(H(xml));
+            // Tham số kiểu runtimeclass XmlDocument ở ABI là IXmlDocument*, không phải IInspectable* do RoActivateInstance trả.
+            var docGuid = IidXmlDocument;
+            Check(Marshal.QueryInterface(doc, ref docGuid, out var xmlDoc));
+            releases.Add(xmlDoc);
 
             var factoryGuid = IidToastNotificationFactory;
             Check(RoGetActivationFactory(H("Windows.UI.Notifications.ToastNotification"), ref factoryGuid, out var factory));
             releases.Add(factory);
-            Check(((IToastNotificationFactory)Marshal.GetObjectForIUnknown(factory)).CreateToastNotification(doc, out var toast));
+            Check(((IToastNotificationFactory)Marshal.GetObjectForIUnknown(factory)).CreateToastNotification(xmlDoc, out var toast));
             releases.Add(toast);
 
             var staticsGuid = IidToastNotificationManagerStatics;
@@ -82,6 +86,7 @@ internal sealed partial class WindowsToastNotifier(ILogger<WindowsToastNotifier>
         if (hr < 0) Marshal.ThrowExceptionForHR(hr);
     }
 
+    private static readonly Guid IidXmlDocument = new("f7f3a506-1e87-42d6-bcfb-b8c809fa5494");
     private static readonly Guid IidXmlDocumentIO = new("6cd0e74e-ee65-4489-9ebf-ca43e87ba637");
     private static readonly Guid IidToastNotificationFactory = new("04124b20-82c6-4229-b109-fd9ed4662b53");
     private static readonly Guid IidToastNotificationManagerStatics = new("50ac103f-d235-4598-bbef-98fe4d1a3ad4");
