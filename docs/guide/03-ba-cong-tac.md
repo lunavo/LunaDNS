@@ -110,7 +110,7 @@ Mục **Tự động** trong **Cài đặt** có danh sách **Mạng đã lưu**
 Ô **Tự chạy khi đăng nhập** ở **Cài đặt → Gỡ & dọn**, mặc định tắt. Bật thì LunaDNS mở xuống khay mỗi lần bạn đăng nhập (xem [Khay hệ thống](02-chay-va-quyen-admin.md#khay-hệ-thống)). Trạng thái ô lấy từ hệ thống, không lưu riêng: Windows là tác vụ `\LunaDNS\Autostart-<SID>` riêng cho từng người dùng; macOS là file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, tạo bằng quyền người dùng, không cần mật khẩu admin. Tắt ô thì xoá tác vụ/file đó; `--uninstall` (trình gỡ Windows) và nút **Gỡ khỏi máy** trên macOS cũng xoá. Nếu app đã bị chuyển chỗ, ô báo đường dẫn cũ và có nút **Sửa đường dẫn**. Trên macOS phải đặt LunaDNS.app trong thư mục Applications thì mới bật được.
 ## Thông báo hệ thống
 
-Khi cửa sổ đang ẩn, thu nhỏ hoặc không phải cửa sổ đang dùng, LunaDNS gửi thông báo hệ thống (Windows: toast; macOS: Trung tâm thông báo) trong hai trường hợp: *"LunaDNS đã tự tắt một tính năng"* (tính năng gặp lỗi lặp lại nên tự dừng) và *"Mạng mới có vẻ chặn Steam"* (*"LunaDNS chưa kết nối được Steam qua mạng này."*). Mỗi loại tối đa một lần trong 10 phút. Bấm vào thông báo **không** mở app: mở LunaDNS từ khay. Cửa sổ đang mở và đang dùng thì chỉ hiện dải báo như trước. Trên macOS, thông báo đi qua "Script Editor"/`osascript` nên cần cho phép thông báo cho mục đó trong Cài đặt hệ thống.
+Khi cửa sổ đang ẩn, thu nhỏ hoặc không phải cửa sổ đang dùng, LunaDNS gửi thông báo hệ thống (Windows: toast; macOS: Trung tâm thông báo) trong hai trường hợp: *"LunaDNS đã tự tắt một tính năng"* (tính năng gặp lỗi lặp lại nên tự dừng; *"LunaDNS không tự bật lại được"* khi tự bật lại lúc mở app không thành) và *"Mạng mới có vẻ chặn Steam"* (*"LunaDNS chưa kết nối được Steam qua mạng này."*). Mỗi loại tối đa một lần trong 10 phút. Bấm vào thông báo **không** mở app: mở LunaDNS từ khay. Cửa sổ đang mở và đang dùng thì chỉ hiện dải báo như trước. Trên macOS, thông báo đi qua "Script Editor"/`osascript` nên cần cho phép thông báo cho mục đó trong Cài đặt hệ thống.
 
 ## Nhắc thoát Steam sau lần bật đầu
 
@@ -122,7 +122,7 @@ LunaDNS hiện **không hỗ trợ PUBG**; giao diện không có công tắc ha
 
 ## Cảnh báo Proxy SNI quá tải
 
-Khi proxy từ chối kết nối trong 60 giây gần nhất (quá nhiều kết nối cùng lúc), thẻ Proxy SNI hiện thêm một dòng vàng *"Proxy SNI đang quá tải: một số kết nối đã đi thẳng, không qua LunaDNS (PAC có DIRECT dự phòng)."* Những kết nối bị từ chối đó đi thẳng ra mạng nhờ DIRECT dự phòng trong PAC, nên Steam vẫn chạy nhưng các kết nối đó không được cắt gói. Dòng tự ẩn sau 60 giây không còn kết nối bị từ chối. Nếu dòng hiện lặp lại, xem [Sự cố](08-su-co.md).
+Khi proxy từ chối kết nối trong 60 giây gần nhất (quá nhiều kết nối cùng lúc), thẻ Proxy SNI hiện thêm một dòng vàng *"Proxy SNI đang quá tải: một số kết nối đã đi thẳng, không qua LunaDNS (PAC có DIRECT dự phòng)."* Những kết nối bị từ chối đó đi thẳng ra mạng nhờ DIRECT dự phòng trong PAC, nên chúng không được cắt gói: trên mạng lọc SNI, các kết nối đó có thể bị chặn (trang tải dở, thiếu ảnh). Dòng tự ẩn sau 60 giây không còn kết nối bị từ chối. Nếu dòng hiện lặp lại, xem [Sự cố](08-su-co.md).
 
 ## Tắt
 
