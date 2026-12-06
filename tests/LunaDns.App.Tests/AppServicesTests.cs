@@ -74,6 +74,22 @@ public sealed class AppServicesTests : IDisposable
     }
 
     [Fact]
+    public void Restore_tuning_undoes_every_field_with_tuning_writes_and_keeps_the_rest()
+    {
+        var previous = new AppSettings { SplitDelayMs = 4, Wanted = WantedFeatures.None };
+        var applied = previous.WithTuning(DohProvider.Google, new TuneCandidate(new HelloSplit(SplitMode.MidSni, true), 9));
+
+        // WithTuning thêm trường mới mà RestoreTuning quên thì phép so bằng này hỏng.
+        Assert.Equal(previous, AppServices.RestoreTuning(applied, previous));
+
+        var changedMeanwhile = applied with { Wanted = new WantedFeatures(DnsRouting: true) };
+        var restored = AppServices.RestoreTuning(changedMeanwhile, previous);
+        Assert.True(restored.Wanted!.DnsRouting);
+        Assert.Equal(previous.CurrentCandidate(), restored.CurrentCandidate());
+        Assert.Equal(previous.EffectiveDoh(), restored.EffectiveDoh());
+    }
+
+    [Fact]
     public async Task Apply_domains_saves_settings_when_local()
     {
         await using var services = new AppServices(_app.Paths, _app.Configurator, NullLoggerFactory.Instance);

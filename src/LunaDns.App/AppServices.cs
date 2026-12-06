@@ -252,14 +252,26 @@ internal sealed partial class AppServices : IAsyncDisposable
         string? restoreError = null;
         var result = await Features.ApplyTuningAsync(doh, candidate, () =>
         {
+            // Chỉ trả lại các trường WithTuning đã đổi: trường khác (Wanted của FeatureResumer...) có thể đã đổi trong lúc áp.
             // Ghi file lỗi thì vẫn đặt bản cũ trong bộ nhớ để lần chạy lại đọc đúng cấu hình cũ.
-            if (!TryUpdateSettings(_ => previous, out _, out restoreError))
+            if (!TryUpdateSettings(s => RestoreTuning(s, previous), out _, out restoreError))
             {
-                lock (_settingsLock) _settings = previous;
+                lock (_settingsLock) _settings = RestoreTuning(_settings, previous);
             }
         }).ConfigureAwait(false);
         return result.Success || restoreError is null ? result : result with { Message = $"{result.Message} {restoreError}" };
     }
+
+    /// <summary>Đúng các trường <see cref="AppSettings.WithTuning"/> ghi, lấy từ <paramref name="previous"/>.</summary>
+    internal static AppSettings RestoreTuning(AppSettings current, AppSettings previous) =>
+        current with
+        {
+            Doh = previous.Doh,
+            PreferGoogleDoh = previous.PreferGoogleDoh,
+            SplitMode = previous.SplitMode,
+            SplitRecords = previous.SplitRecords,
+            SplitDelayMs = previous.SplitDelayMs,
+        };
 
     /// <summary>
     /// D1 áp nóng sau khi người dùng chỉnh: settings đã lưu lúc chỉnh (luồng UI), ở đây chỉ đẩy bản đang lưu xuống FeatureSet
