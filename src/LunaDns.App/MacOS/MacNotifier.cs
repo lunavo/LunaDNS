@@ -35,6 +35,7 @@ internal sealed partial class MacNotifier(ILogger<MacNotifier> logger, Action<Pr
         info.ArgumentList.Add("display notification (item 2 of argv) with title (item 1 of argv)");
         info.ArgumentList.Add("-e");
         info.ArgumentList.Add("end run");
+        info.ArgumentList.Add("--"); // tiêu đề bắt đầu bằng "-" không bị osascript đọc thành tuỳ chọn
         info.ArgumentList.Add(title);
         info.ArgumentList.Add(body);
         return info;
