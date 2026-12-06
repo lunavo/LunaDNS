@@ -79,4 +79,15 @@ public sealed class ReleaseManifestVerifierTests
     [Fact]
     public void Production_release_keys_differ_from_domain_list_keys() =>
         Assert.Empty(ReleaseKeys.Production.Keys.Intersect(LunaDns.Core.Domains.DomainListKeys.Production.Keys));
+
+    [Fact]
+    public void Production_has_exactly_release_2026a_as_p256()
+    {
+        var (id, spki) = Assert.Single(ReleaseKeys.Production);
+        Assert.Equal("release-2026a", id);
+        using var key = ECDsa.Create();
+        key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(spki), out _);
+        Assert.Equal(256, key.KeySize);
+        Assert.DoesNotContain(spki, LunaDns.Core.Domains.DomainListKeys.Production.Values);
+    }
 }
