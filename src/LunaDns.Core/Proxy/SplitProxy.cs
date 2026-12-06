@@ -39,6 +39,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
     private readonly byte[] _pacResponse;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _slots = new(MaxConnections);
+    private readonly RejectionCounter _rejections;
     private volatile Tuning _tuning;
     private Task _loop = Task.CompletedTask;
     private int _active;
@@ -51,6 +52,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
         _options = options;
         _connector = connector;
         _logger = logger;
+        _rejections = new RejectionCounter(options.Clock);
         _tuning = new Tuning(options.Split, options.SplitDelay);
         LocalEndPoint = (IPEndPoint)listener.LocalEndPoint!;
         PacUrl = new Uri($"http://127.0.0.1:{LocalEndPoint.Port}/proxy.pac");
@@ -70,6 +72,9 @@ public sealed partial class SplitProxy : IAsyncDisposable
     public Uri PacUrl { get; }
 
     public int ActiveConnections => Volatile.Read(ref _active);
+
+    /// <summary>L4: kết nối bị từ chối 503 vì hết slot (60 s gần nhất + mốc lần cuối).</summary>
+    public ProxyRejections Rejections => _rejections.Snapshot();
 
     /// <summary>Xong khi vòng nghe dừng; faulted nếu socket lỗi bất ngờ. Watchdog (KH5) chờ task này.</summary>
     public Task Completion => _loop;
@@ -188,6 +193,7 @@ public sealed partial class SplitProxy : IAsyncDisposable
             if (!_slots.Wait(0))
             {
                 LogBusy(_logger);
+                _rejections.Record();
                 _ = RejectBusyAsync(client);
                 continue;
             }

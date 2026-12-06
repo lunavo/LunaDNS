@@ -130,6 +130,20 @@ public sealed class DaemonFeatureControllerTests
     }
 
     [Fact]
+    public async Task Refresh_reads_proxy_rejections()
+    {
+        _daemon.Proxy = true;
+        _daemon.Rejections = 7;
+        _daemon.LastRejection = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        await using var controller = Create();
+
+        await controller.RefreshAsync();
+
+        Assert.Equal(7, controller.Status.ProxyRejectionsLastMinute);
+        Assert.Equal(_daemon.LastRejection, controller.Status.ProxyLastRejection);
+    }
+
+    [Fact]
     public async Task Refresh_reads_answering_doh_server()
     {
         _daemon.Dns = true;
@@ -821,6 +835,10 @@ public sealed class DaemonFeatureControllerTests
 
         public string? DohServer { get; set; }
 
+        public int Rejections { get; set; }
+
+        public DateTimeOffset? LastRejection { get; set; }
+
         public bool DohFallback { get; set; }
         public bool DisableAllFails { get; set; }
         public DaemonResume? Resume { get; set; }
@@ -879,6 +897,6 @@ public sealed class DaemonFeatureControllerTests
 
         private DaemonResponse Ok() =>
             new(true, Version: "test", Status: new DaemonStatus(Dns, Proxy, Proxy ? 18080 : null, 0, Dns || Proxy ? 1 : 0,
-                DohServer, DohServer is null ? null : DohFallback, Stopped), Resume: Resume);
+                DohServer, DohServer is null ? null : DohFallback, Stopped, Rejections, LastRejection), Resume: Resume);
     }
 }

@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using LunaDns.App.DomainList;
 using LunaDns.App.Features;
 using LunaDns.App.NetworkProfiles;
+using LunaDns.App.Notifications;
 using LunaDns.App.Updates;
 using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Dns;
@@ -77,6 +78,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private (bool Show, bool On) _autoResumeShown;
     /// <summary>Windows: chưa chạy xong tự bật lúc mở app, nên chưa hiện banner U1 (tránh hiện rồi tắt ngay).</summary>
     private bool _startupResumePending;
+    /// <summary>Cửa sổ đang hiện và không thu nhỏ (App báo qua SetWindowShown; mở thu nhỏ thì App báo false ngay).</summary>
+    private bool _windowShown = true;
     /// <summary>Hồ sơ theo mạng; null khi không có INetworkIdentity (test) hoặc không mở được profiles.json.</summary>
     private readonly NetworkProfileCoordinator? _profiles;
     private readonly NetworkWatcher? _watcher;
@@ -95,9 +98,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
     public MainViewModel(AppServices services, IUserPrompts prompts, ISystemShell shell, Func<Task> quit,
-        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null)
+        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null,
+        AppNotifications? notifications = null)
     {
         _installService = installService;
+        _notifications = notifications;
         _services = services;
         _route = new RouteMonitor((features, token) => Task.Run(() => _services.CheckRouteAsync(features, token), token));
         _route.Changed += (_, _) =>
@@ -108,11 +113,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _verdict = VerdictCard.From(null, null, new VerdictStatus(services.Features.Status, []), null);
         _prompts = prompts;
         _shell = shell;
-        _enabler = new FeatureEnabler((feature, allowOverride) => Task.Run(() => _services.Features.EnableAsync(feature, allowOverride)),
-            prompts.ConfirmAsync);
+        _enabler = new FeatureEnabler(EnableViaServiceAsync, prompts.ConfirmAsync);
         _maintenance = new Maintenance(prompts, shell, autostart);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
             () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners);
+        SteamHint = new SteamRestartHintViewModel(shell, Banners, () => _services.Settings.SteamRestartHintShown,
+            () => SaveSettings(s => s with { SteamRestartHintShown = true }), OnError);
         Banners.Changed += (_, _) => RaiseBannerProperties();
         _quit = quit;
         Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
@@ -133,6 +139,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         CheckUpdateCommand = new AsyncCommand(CheckUpdateAsync, OnError);
         UninstallAppCommand = new AsyncCommand(UninstallAppAsync, OnError);
         DismissMessageCommand = new AsyncCommand(DismissMessageAsync, OnError);
+        _pages.PropertyChanged += OnPageChanged;
         QuitCommand = new AsyncCommand(quit, OnError);
         InstallServiceCommand = new AsyncCommand(InstallServiceAsync, OnError);
         ResumeCommand = new AsyncCommand(ResumeMissingAsync, OnError);
@@ -218,6 +225,46 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         private set => SetProperty(ref _showProbeCustomHint, value);
     }
 
+    private readonly PageNavigator _pages = new();
+
+    /// <summary>L1 (spec 2026-12-06): Màn chính hoặc trang Cài đặt, cùng cửa sổ.</summary>
+    public AppPage Page => _pages.Page;
+
+    public bool IsHomePage => _pages.IsHome;
+
+    public bool IsSettingsPage => _pages.IsSettings;
+
+    public AsyncCommand OpenSettingsCommand => _openSettings ??= new AsyncCommand(() =>
+    {
+        _pages.OpenSettings();
+        return Task.CompletedTask;
+    }, OnError);
+
+    public AsyncCommand BackCommand => _back ??= new AsyncCommand(() =>
+    {
+        _pages.Back();
+        return Task.CompletedTask;
+    }, OnError);
+
+    private AsyncCommand? _openSettings;
+    private AsyncCommand? _back;
+
+    /// <summary>Khay "Mở LunaDNS" luôn mở màn chính.</summary>
+    public void ShowHomePage() => _pages.Back();
+
+    /// <summary>Esc trong cửa sổ chính: true nếu đã dùng (đang ở Cài đặt, quay về màn chính).</summary>
+    public bool HandleEscape() => _pages.HandleEscape();
+
+    private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PageNavigator.Page): OnPropertyChanged(nameof(Page)); break;
+            case nameof(PageNavigator.IsHome): OnPropertyChanged(nameof(IsHomePage)); break;
+            case nameof(PageNavigator.IsSettings): OnPropertyChanged(nameof(IsSettingsPage)); break;
+        }
+    }
+
     public AsyncCommand CheckCommand { get; }
 
     public AsyncCommand ApplyRecommendedCommand { get; }
@@ -258,6 +305,21 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     public bool AutoResume => _services.Features.Resume?.Enabled ?? true;
 
     public UpdateBannerViewModel UpdateBanner { get; }
+
+    /// <summary>L3: nhắc thoát hẳn Steam rồi mở lại, một lần sau lần bật đầu.</summary>
+    public SteamRestartHintViewModel SteamHint { get; }
+
+    public bool ShowSteamHintBanner => SteamHint.IsVisible && Banners.IsShown(BannerKind.SteamHint);
+
+    private readonly AppNotifications? _notifications;
+
+    /// <summary>Mọi đường bật tính năng đi qua đây; bật thành công thì (lần đầu) hiện nhắc Steam. Tiếp tục trên luồng UI vì FeatureEnabler được gọi từ đó.</summary>
+    private async Task<FeatureResult> EnableViaServiceAsync(Feature feature, bool allowOverride)
+    {
+        var result = await Task.Run(() => _services.Features.EnableAsync(feature, allowOverride));
+        if (result.Outcome == FeatureOutcome.Enabled) SteamHint.OnFeatureEnabled();
+        return result;
+    }
 
     /// <summary>K3: mỗi lúc một banner; còn lại gộp thành "+N thông báo".</summary>
     internal BannerQueue Banners { get; } = new();
@@ -313,6 +375,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowResumeBanner));
         OnPropertyChanged(nameof(ShowNetworkBlockedBanner));
         OnPropertyChanged(nameof(ShowUpdateBanner));
+        OnPropertyChanged(nameof(ShowSteamHintBanner));
+        if (_windowShown && ShowSteamHintBanner) SteamHint.MarkSeen();
         OnPropertyChanged(nameof(ShowMessageBanner));
         OnPropertyChanged(nameof(HasOverflow));
         OnPropertyChanged(nameof(OverflowText));
@@ -351,6 +415,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <summary>Cửa sổ hiện/ẩn (kể cả thu nhỏ): đổi nhịp hỏi trạng thái; hiện lại thì hỏi ngay (B11).</summary>
     public void SetWindowShown(bool shown)
     {
+        _windowShown = shown;
+        if (shown && ShowSteamHintBanner) SteamHint.MarkSeen();
         var interval = PollInterval(shown);
         if (_timer.Interval == interval) return;
         _timer.Interval = interval;
@@ -793,6 +859,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowNetworkLine));
         OnPropertyChanged(nameof(ShowNetworkBlocked));
         Banners.Set(BannerKind.NetworkBlocked, ShowNetworkBlocked ? Strings.NetworkBlockedBanner : null);
+        _notifications?.NetworkBlockedQueued(ShowNetworkBlocked);
         OnPropertyChanged(nameof(CanForgetNetwork));
     }
 
@@ -1400,6 +1467,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private void UpdateResume()
     {
         var controller = _services.Features;
+        // L2: tự bật lại thất bại (Windows FeatureResumer, macOS daemon) cũng là "tự tắt vì lỗi", kể cả khi banner U1 đã bị đóng.
+        var resume = controller.Resume;
+        _notifications?.ResumeFailed(resume is { Restoring: false, Failure: { } failure }
+            && resume.Wanted.Missing(controller.Status).Contains(failure.Feature) ? failure : null);
         var notice = _startupResumePending
             ? null
             : ResumeNotice.From(controller.Availability, controller.Resume, controller.Status, _carried, _dismissedResume);
@@ -1566,6 +1637,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private void OnFeatureStopped(object? sender, FeatureStoppedEventArgs e) =>
         Dispatcher.UIThread.Post(() =>
         {
+            _notifications?.FeatureStopped(e);
             Card(e.Feature)?.SetError(Strings.FeatureStoppedShort);
             ShowMessage(ErrorMessages.Stopped(e), Tone.Error);
             Refresh();

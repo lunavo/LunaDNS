@@ -209,6 +209,18 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SteamRestartHintShown_IsOptionalAndRoundTrips()
+    {
+        var path = PathOf("settings.json");
+        File.WriteAllText(path, """{ "AutoResume": false }""");
+        var store = new JsonFileSettingsStore(path);
+        Assert.False(store.Load().SteamRestartHintShown);
+
+        store.Save(new AppSettings { SteamRestartHintShown = true });
+        Assert.True(store.Load().SteamRestartHintShown);
+    }
+
+    [Fact]
     public void RememberPerNetworkFalse_RoundTrips()
     {
         var store = new JsonFileSettingsStore(PathOf("settings.json"));

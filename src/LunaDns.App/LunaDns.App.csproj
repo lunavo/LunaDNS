@@ -35,6 +35,11 @@
     <ProjectReference Include="..\LunaDns.Platform.Windows\LunaDns.Platform.Windows.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <!-- L2: AumidRegistration.FindIcon tìm lunadns.ico cạnh exe để toast có icon. -->
+    <None Include="Assets\lunadns.ico" Link="lunadns.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <Compile Remove="Windows\**" />
     <ProjectReference Include="..\LunaDns.Platform.MacOS\LunaDns.Platform.MacOS.csproj" />

@@ -47,6 +47,7 @@ internal static class Strings
     public static string AllOk => Get(nameof(AllOk));
     public static string NetworkDownLine => Get(nameof(NetworkDownLine));
     public static string DnsSkippedWarningFormat => Get(nameof(DnsSkippedWarningFormat));
+    public static string ProxyOverloadWarning => Get(nameof(ProxyOverloadWarning));
     public static string UnreachableHint => Get(nameof(UnreachableHint));
     public static string ApplyRecommendedButton => Get(nameof(ApplyRecommendedButton));
     public static string TuneButton => Get(nameof(TuneButton));
@@ -111,6 +112,11 @@ internal static class Strings
     public static string ZoneStatus => Get(nameof(ZoneStatus));
     public static string ZoneUpdate => Get(nameof(ZoneUpdate));
     public static string ZoneCleanup => Get(nameof(ZoneCleanup));
+    public static string ZoneAutomatic => Get(nameof(ZoneAutomatic));
+    public static string ZoneDiagnostics => Get(nameof(ZoneDiagnostics));
+    public static string SettingsTitle => Get(nameof(SettingsTitle));
+    public static string BackButton => Get(nameof(BackButton));
+    public static string DiagnosticsReportButton => Get(nameof(DiagnosticsReportButton));
     public static string VersionFormat => Get(nameof(VersionFormat));
     public static string UninstallHint => Get(nameof(UninstallHint));
     public static string UninstallConfirmTitle => Get(nameof(UninstallConfirmTitle));
@@ -301,6 +307,13 @@ internal static class Strings
     public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
     public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
     public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
+    public static string NotifyFeatureStoppedTitle => Get(nameof(NotifyFeatureStoppedTitle));
+    public static string NotifyResumeFailedTitle => Get(nameof(NotifyResumeFailedTitle));
+    public static string NotifyNetworkBlockedTitle => Get(nameof(NotifyNetworkBlockedTitle));
+    public static string NotifyNetworkBlockedBody => Get(nameof(NotifyNetworkBlockedBody));
+    public static string SteamRestartHint => Get(nameof(SteamRestartHint));
+    public static string SteamRestartOpenButton => Get(nameof(SteamRestartOpenButton));
+    public static string OpenFromTrayHint => Get(nameof(OpenFromTrayHint));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";

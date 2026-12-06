@@ -47,6 +47,11 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{autoprograms}\LunaDNS"; Filename: "{app}\LunaDNS.exe"
 
+[Registry]
+; 0.14 L2: AUMID cho toast do app tự ghi lúc hiện toast đầu tiên (HKCU của tài khoản chạy app nâng quyền).
+; Setup không tạo khoá này, chỉ xoá khi gỡ.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\LunaDNS.App"; Flags: uninsdeletekey dontcreatekey
+
 [Run]
 ; postinstall mặc định chạy bằng token thường của người dùng gốc; exe requireAdministrator thì CreateProcess
 ; báo lỗi 740. runascurrentuser kế thừa quyền admin của Setup (không hỏi UAC lần hai).

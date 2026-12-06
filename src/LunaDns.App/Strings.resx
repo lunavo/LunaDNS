@@ -19,6 +19,7 @@
   <data name="AllOk" xml:space="preserve"><value>Không thấy bị chặn. Không cần bật gì.</value></data>
   <data name="NetworkDownLine" xml:space="preserve"><value>Mạng chưa thông (cần đăng nhập Wi-Fi?)</value></data>
   <data name="DnsSkippedWarningFormat" xml:space="preserve"><value>Bỏ qua {0} tên miền vì đã có luật DNS của phần mềm khác: {1}</value></data>
+  <data name="ProxyOverloadWarning" xml:space="preserve"><value>Proxy SNI đang quá tải: một số kết nối đã đi thẳng, không qua LunaDNS (PAC có DIRECT dự phòng).</value></data>
   <data name="UnreachableHint" xml:space="preserve"><value>Một số máy chủ không vào được kể cả khi né chặn. Có thể mạng đang lỗi hoặc máy chủ đang bảo trì.</value></data>
   <data name="ApplyRecommendedButton" xml:space="preserve"><value>Áp dụng đề xuất</value></data>
   <data name="TuneButton" xml:space="preserve"><value>Tìm cấu hình hợp mạng</value></data>
@@ -331,4 +332,16 @@
   <data name="StillStuckDiagnostics" xml:space="preserve"><value>Vẫn kẹt: tạo báo cáo chẩn đoán rồi gửi kèm khi hỏi hỗ trợ.</value></data>
   <data name="OpenHostsFolder" xml:space="preserve"><value>Mở thư mục hosts</value></data>
   <data name="HostsOverridesFormat" xml:space="preserve"><value>File hosts có {0} dòng đè tên miền đang định tuyến ({1}): các tên này không đi qua LunaDNS. LunaDNS không sửa file hosts; nếu không cần các dòng này, mở thư mục hosts và tự xoá.</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Cài đặt</value></data>
+  <data name="BackButton" xml:space="preserve"><value>← Quay lại</value></data>
+  <data name="ZoneAutomatic" xml:space="preserve"><value>Tự động</value></data>
+  <data name="ZoneDiagnostics" xml:space="preserve"><value>Chẩn đoán</value></data>
+  <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
+  <data name="NotifyFeatureStoppedTitle" xml:space="preserve"><value>LunaDNS đã tự tắt một tính năng</value></data>
+  <data name="NotifyResumeFailedTitle" xml:space="preserve"><value>LunaDNS không tự bật lại được</value></data>
+  <data name="NotifyNetworkBlockedTitle" xml:space="preserve"><value>Mạng mới có vẻ chặn Steam</value></data>
+  <data name="NotifyNetworkBlockedBody" xml:space="preserve"><value>LunaDNS chưa kết nối được Steam qua mạng này.</value></data>
+  <data name="SteamRestartHint" xml:space="preserve"><value>Thoát hẳn Steam (khay Steam → Exit) rồi mở lại để Steam dùng đường mới.</value></data>
+  <data name="SteamRestartOpenButton" xml:space="preserve"><value>Mở Steam</value></data>
+  <data name="OpenFromTrayHint" xml:space="preserve"><value>Mở LunaDNS từ khay.</value></data>
 </root>

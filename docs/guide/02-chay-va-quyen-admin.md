@@ -27,6 +27,6 @@ App cố hoàn tác trong tối đa 4 giây khi phiên kết thúc. Thời gian 
 
 ## Lưu ý
 
-- Muốn app tự mở khi đăng nhập: bật ô **Tự chạy khi đăng nhập** ở khu **Gỡ & dọn** (mặc định tắt). App mở thẳng xuống khay (cờ `--minimized`), khoảng 10 giây sau khi đăng nhập, và vẫn [tự bật lại](03-ba-cong-tac.md#tự-bật-lại) các công tắc như mở bình thường. Windows: tác vụ `\LunaDNS\Autostart` trong Task Scheduler, chạy với quyền cao nên không hiện UAC lúc đăng nhập; bản portable cũng dùng được, tác vụ trỏ tới exe hiện tại. Nếu exe đã dời chỗ, ô báo *"đường dẫn cũ, bật lại để sửa"*. `--uninstall` và nút **Gỡ khỏi máy** xoá tác vụ này.
+- Muốn app tự mở khi đăng nhập: bật ô **Tự chạy khi đăng nhập** ở **Cài đặt → Gỡ & dọn** (mặc định tắt). App mở thẳng xuống khay (cờ `--minimized`), khoảng 10 giây sau khi đăng nhập, và vẫn [tự bật lại](03-ba-cong-tac.md#tự-bật-lại) các công tắc như mở bình thường. Windows: tác vụ `\LunaDNS\Autostart` trong Task Scheduler, chạy với quyền cao nên không hiện UAC lúc đăng nhập; bản portable cũng dùng được, tác vụ trỏ tới exe hiện tại. Nếu exe đã dời chỗ, ô báo *"đường dẫn cũ, bật lại để sửa"*. `--uninstall` và nút **Gỡ khỏi máy** xoá tác vụ này.
 - Khi tắt app bằng Task Manager (kill), thay đổi **không** được hoàn tác ngay: xem [Gỡ và dọn khi app chết](07-go-va-don-dep.md).
 - Mỗi lần chạy (cả dòng lệnh), app khoá quyền `%ProgramData%\LunaDNS`: chỉ SYSTEM và Administrators ghi được. Không khoá được thì app ghi cảnh báo vào log và vẫn chạy.

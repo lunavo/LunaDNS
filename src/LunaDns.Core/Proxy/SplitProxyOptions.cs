@@ -21,10 +21,14 @@ public sealed record SplitProxyOptions
     /// <summary>Chờ giữa hai mảnh ClientHello, 0–20 ms. Mặc định 0: chỉ cần NoDelay và hai lần Write.</summary>
     public TimeSpan SplitDelay { get; init; } = TimeSpan.Zero;
 
+    /// <summary>Đồng hồ cho bộ đếm từ chối 503 (L4); test tiêm giờ giả.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+
     internal void Validate()
     {
         ArgumentNullException.ThrowIfNull(Domains);
         ArgumentNullException.ThrowIfNull(Split);
+        ArgumentNullException.ThrowIfNull(Clock);
         if (FirstPort is < 0 or > 65535 || LastPort is < 0 or > 65535 || FirstPort > LastPort)
             throw new ArgumentException($"Khoảng cổng proxy không hợp lệ: {FirstPort}–{LastPort}.");
         if (SplitDelay < TimeSpan.Zero || SplitDelay > SplitWriter.MaxDelay)

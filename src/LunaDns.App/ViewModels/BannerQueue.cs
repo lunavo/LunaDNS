@@ -12,6 +12,7 @@ internal enum BannerKind
     NetworkBlocked,
     Resume,
     Update,
+    SteamHint,
     Info,
 }
 

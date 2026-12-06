@@ -52,6 +52,48 @@ public sealed class FeatureViewModelTests
         Assert.False(card.HasWarning);
     }
 
+    private static FeatureStatus Sni(int rejections, bool on = true) =>
+        new(false, on, false, on ? 18080 : null, 0, ProxyRejectionsLastMinute: rejections);
+
+    [Fact]
+    public void Sni_card_warns_about_overload_only_while_on_and_rejecting()
+    {
+        var card = Card(Feature.SniProxy);
+
+        card.Update(Sni(0));
+        Assert.False(card.HasWarning);
+
+        card.Update(Sni(3));
+        Assert.True(card.HasWarning);
+        Assert.Equal(Strings.ProxyOverloadWarning, card.WarningText);
+
+        card.Update(Sni(3, on: false));
+        Assert.False(card.HasWarning);
+    }
+
+    [Fact]
+    public void Sni_overload_warning_follows_the_status_timer_and_hides_itself()
+    {
+        var card = Card(Feature.SniProxy);
+        card.Update(Sni(0));
+
+        card.UpdateStatusText(Sni(2));
+        Assert.True(card.HasWarning);
+
+        card.UpdateStatusText(Sni(0));
+        Assert.False(card.HasWarning);
+    }
+
+    [Fact]
+    public void Dns_card_ignores_proxy_rejections()
+    {
+        var card = Card(Feature.DnsRouting);
+
+        card.Update(new FeatureStatus(true, true, false, 18080, 0, ProxyRejectionsLastMinute: 4));
+
+        Assert.False(card.HasWarning);
+    }
+
     [Fact]
     public void Dns_card_shows_primary_doh_server()
     {

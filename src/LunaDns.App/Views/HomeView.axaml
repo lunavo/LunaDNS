@@ -1,0 +1,236 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:LunaDns.App"
+             xmlns:vm="using:LunaDns.App.ViewModels"
+             xmlns:v="using:LunaDns.App.Views"
+             x:Class="LunaDns.App.Views.HomeView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <!-- L1 (spec 2026-12-06): Màn chính chỉ còn Kiểm tra và Trạng thái; mục cài đặt ở SettingsView. Tắt hết nằm ngoài vùng cuộn, luôn thấy. -->
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer>
+      <StackPanel Margin="20,8,20,20" Spacing="16">
+
+        <!-- Header. Viên trạng thái cũ đã thay bằng thẻ Kết luận ở khu Kiểm tra (K2); icon khay vẫn theo Overall. Bánh răng mở trang Cài đặt (L1). -->
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Image Source="{StaticResource Logo.Mark}" Width="44" Height="44" Margin="0,0,12,0" VerticalAlignment="Top" />
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="{x:Static app:Strings.AppTitle}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Classes="secondary" Text="{x:Static app:Strings.HeaderSubtitle}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button x:Name="SettingsButton" Grid.Column="2" Margin="12,0,0,0" Padding="8" VerticalAlignment="Top" Background="Transparent"
+                  Command="{Binding OpenSettingsCommand}"
+                  ToolTip.Tip="{x:Static app:Strings.SettingsTitle}"
+                  AutomationProperties.Name="{x:Static app:Strings.SettingsTitle}">
+            <PathIcon Data="{DynamicResource Icon.Settings}" Width="18" Height="18" />
+          </Button>
+        </Grid>
+
+        <v:BannersView Margin="0,-16,0,0" />
+
+        <!-- Khu Kiểm tra: thẻ Kết luận (K2) — một câu về Steam, một nút chính, menu "…"; kết quả từng nhóm thu vào Chi tiết -->
+        <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,-8">
+          <TextBlock Classes="zone" Margin="2,0,0,0" Text="{x:Static app:Strings.ZoneCheck}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding ProbeStatus}" TextWrapping="Wrap"
+                     TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+        </Grid>
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <PathIcon Classes="tone" VerticalAlignment="Top" Margin="0,4,10,0"
+                        Classes.good="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                        Classes.busy="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsBusy}}"
+                        Classes.warning="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                        Classes.error="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+              <TextBlock Grid.Column="1" Classes="tone" FontSize="16" FontWeight="SemiBold" Text="{Binding Verdict.Text}" TextWrapping="Wrap"
+                         Classes.good="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                         Classes.busy="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsBusy}}"
+                         Classes.warning="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                         Classes.error="{Binding Verdict.Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+              <Button Grid.Column="2" Margin="8,0,0,0" Padding="8,0,8,4" VerticalAlignment="Top" Background="Transparent"
+                      Content="…" FontWeight="SemiBold"
+                      ToolTip.Tip="{x:Static app:Strings.VerdictMore}"
+                      AutomationProperties.Name="{x:Static app:Strings.VerdictMore}">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="{x:Static app:Strings.VerdictRecheck}" Command="{Binding CheckCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.ApplyRecommendedButton}" Command="{Binding ApplyRecommendedCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.TuneButton}" Command="{Binding TuneCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.DiagnosticsButton}" Command="{Binding DiagnosticsCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.OpenLogFolderButton}" Command="{Binding OpenLogFolderCommand}" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+            </Grid>
+            <Button Classes.accent="{Binding Verdict.ActionIsPrimary}" Command="{Binding VerdictActionCommand}"
+                    IsVisible="{Binding Verdict.HasAction}" HorizontalAlignment="Left">
+              <TextBlock Text="{Binding Verdict.ActionText}" />
+            </Button>
+            <!-- K4: "Vẫn không vào được?" — mỗi dòng một việc, nút trỏ về lệnh của VM -->
+            <Border IsVisible="{Binding IsStillStuckOpen}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="section" Text="{x:Static app:Strings.StillStuckTitle}" />
+                <ItemsControl ItemsSource="{Binding StillStuckItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StillStuckItem">
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasAction}"
+                                Command="{Binding Command}" Content="{Binding ActionText}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+            <Expander HorizontalAlignment="Stretch">
+              <Expander.Header>
+                <TextBlock Text="{x:Static app:Strings.DetailsHeader}" />
+              </Expander.Header>
+              <StackPanel Spacing="8">
+                <ItemsControl ItemsSource="{Binding ProbeLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ProbeLineViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,2" AutomationProperties.Name="{Binding AutomationName}">
+                        <PathIcon Classes="tone" VerticalAlignment="Top" Margin="0,2,8,0"
+                                  Classes.good="{Binding Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                  Classes.warning="{Binding Tone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                                  Classes.error="{Binding Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Group}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="2" Classes="tone" Text="{Binding Detail}" TextWrapping="Wrap"
+                                   Classes.good="{Binding Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                   Classes.warning="{Binding Tone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                                   Classes.error="{Binding Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.ProbeCustomHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowProbeCustomHint}" />
+                <TextBlock Classes="secondary" Text="{Binding ProbeHint}" TextWrapping="Wrap" IsVisible="{Binding HasProbeHint}" />
+                <TextBlock Classes="secondary" Text="{Binding TuneStatus}" TextWrapping="Wrap" IsVisible="{Binding HasTuneStatus}" />
+                <!-- K5: dòng hosts lạ; chỉ báo và mở thư mục, LunaDNS không sửa file hosts -->
+                <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasHostsWarning}">
+                  <PathIcon Classes="tone warning" VerticalAlignment="Top" Margin="0,2,8,0" />
+                  <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Classes="tone warning" Text="{Binding HostsWarningText}" TextWrapping="Wrap" />
+                    <Button HorizontalAlignment="Left" Command="{Binding OpenHostsFolderCommand}" Content="{x:Static app:Strings.OpenHostsFolder}" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+
+        <!-- Khu Trạng thái: hai công tắc và các nhóm tên miền -->
+        <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneStatus}" />
+
+        <!-- Mạng đang dùng và hồ sơ đã lưu cho nó (spec 2026-11-28) -->
+        <WrapPanel ItemSpacing="8" LineSpacing="2" Margin="2,0,0,6" IsVisible="{Binding ShowNetworkLine}">
+          <TextBlock Classes="secondary" VerticalAlignment="Center" Text="{Binding NetworkLine}" TextWrapping="Wrap" />
+          <Button Background="Transparent" Padding="4,0" VerticalAlignment="Center" Command="{Binding ForgetNetworkCommand}"
+                  IsVisible="{Binding CanForgetNetwork}" Content="{x:Static app:Strings.ForgetNetwork}" />
+        </WrapPanel>
+
+        <!-- Hai công tắc: huy hiệu icon, dải màu trái, dòng trạng thái, dòng lỗi riêng (U6) -->
+        <ItemsControl ItemsSource="{Binding Features}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FeatureViewModel">
+              <Border Classes="card" Classes.on="{Binding IsOn}" Margin="0,0,0,8" Padding="0">
+                <Grid ColumnDefinitions="4,*">
+                  <Border Classes="strip"
+                          Classes.good="{Binding Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                          Classes.busy="{Binding Tone, Converter={x:Static v:ToneConverters.IsBusy}}"
+                          Classes.error="{Binding Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+                  <Grid Grid.Column="1" Margin="12,16,16,16" ColumnDefinitions="Auto,*,Auto">
+                    <Border Classes="badge" VerticalAlignment="Top" Margin="0,0,12,0">
+                      <PathIcon Classes="feature" Classes.dns="{Binding IsDns}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <TextBlock Classes="secondary" Text="{Binding Description}" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Classes="tone" Width="12" Height="12" VerticalAlignment="Center"
+                                  Classes.good="{Binding Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                  Classes.busy="{Binding Tone, Converter={x:Static v:ToneConverters.IsBusy}}"
+                                  Classes.error="{Binding Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+                        <TextBlock Classes="tone" Text="{Binding StatusText}"
+                                   Classes.good="{Binding Tone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                   Classes.busy="{Binding Tone, Converter={x:Static v:ToneConverters.IsBusy}}"
+                                   Classes.error="{Binding Tone, Converter={x:Static v:ToneConverters.IsError}}" />
+                      </StackPanel>
+                      <TextBlock Classes="tone error" Text="{Binding ErrorText}" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+                      <TextBlock Classes="tone warning" Text="{Binding WarningText}" TextWrapping="Wrap" IsVisible="{Binding HasWarning}" />
+                      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" MinWidth="0" MinHeight="2" Height="2" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" VerticalAlignment="Center" Margin="12,0,-12,0" OnContent="" OffContent=""
+                                  IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                  IsEnabled="{Binding CanToggle}" AutomationProperties.Name="{Binding Title}" />
+                  </Grid>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Tên miền (spec KH8 5.1): hiện trên cả Windows và macOS. Bật/tắt một nhóm là áp ngay, không cần Lưu. -->
+        <Border Classes="card" Classes.intro="{Binding ShowDomainsIntro}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="Auto,Auto,*">
+              <TextBlock Classes="section" Text="{x:Static app:Strings.DomainsSectionTitle}" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Classes="newbadge" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowDomainsIntro}">
+                <TextBlock Text="{x:Static app:Strings.DomainsNewBadge}" FontSize="10" FontWeight="Bold"
+                           Foreground="{DynamicResource Brush.Window}" />
+              </Border>
+              <TextBlock Grid.Column="2" Classes="secondary" FontSize="12" Text="{Binding RoutedCountText}"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding DomainGroups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DomainGroupViewModel">
+                  <Border Classes="grouprow" Classes.kept="{Binding IsKeptBack}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                      <!-- OneWay + Command như ToggleSwitch: ô đã tự lật lúc bấm, áp lỗi thì Refresh đẩy lại giá trị thật -->
+                      <CheckBox VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0"
+                                IsChecked="{Binding IsEnabled, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                AutomationProperties.Name="{Binding Title}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                        <TextBlock Classes="secondary" Text="{Binding CountText}" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="8,0" VerticalAlignment="Center">
+                        <PathIcon Classes="tone" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding HasStatusIcon}"
+                                  Classes.good="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                  Classes.warning="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                                  Classes.error="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsError}}" />
+                        <TextBlock Classes="tone" FontSize="12" Text="{Binding StatusText}" VerticalAlignment="Center"
+                                   Classes.good="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsGood}}"
+                                   Classes.warning="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                                   Classes.error="{Binding StatusTone, Converter={x:Static v:ToneConverters.IsError}}" />
+                      </StackPanel>
+                      <Button Grid.Column="3" Padding="10,4" FontSize="12" VerticalAlignment="Center"
+                              Classes.flat="{Binding !IsCustom}"
+                              Content="{Binding OpenText}" Command="{Binding OpenCommand}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.DomainsFootnote}" TextWrapping="Wrap"
+                       Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+    <!-- Tắt hết &amp; khôi phục luôn thấy (L1), mờ khi không có gì bật (U8) -->
+    <Border Grid.Row="1" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="0,1,0,0" Padding="20,10">
+      <Button Command="{Binding DisableAllCommand}" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <PathIcon Classes="button" Data="{DynamicResource Icon.Restore}" />
+          <TextBlock Text="{x:Static app:Strings.DisableAllButton}" />
+        </StackPanel>
+      </Button>
+    </Border>
+  </Grid>
+</UserControl>

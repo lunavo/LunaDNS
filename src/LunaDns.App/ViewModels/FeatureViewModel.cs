@@ -105,13 +105,20 @@ internal sealed class FeatureViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOn));
         OnPropertyChanged(nameof(Tone));
         UpdateStatusText(status);
-        var warning = IsDns && _isOn ? SkippedWarning(status.SkippedDnsNamespaces) : string.Empty;
-        if (_warningText != warning)
-        {
-            _warningText = warning;
-            OnPropertyChanged(nameof(WarningText));
-            OnPropertyChanged(nameof(HasWarning));
-        }
+        SetWarning(status);
+    }
+
+    /// <summary>D3 (thẻ DNS: tên miền bị bỏ qua) và L4 (thẻ Proxy SNI: có từ chối 503 trong 60 s gần nhất).</summary>
+    private void SetWarning(FeatureStatus status)
+    {
+        var warning = !_isOn ? string.Empty
+            : IsDns ? SkippedWarning(status.SkippedDnsNamespaces)
+            : status.ProxyRejectionsLastMinute > 0 ? Strings.ProxyOverloadWarning
+            : string.Empty;
+        if (_warningText == warning) return;
+        _warningText = warning;
+        OnPropertyChanged(nameof(WarningText));
+        OnPropertyChanged(nameof(HasWarning));
     }
 
     /// <summary>Gọi từ timer: chỉ đổi dòng trạng thái, không đụng IsOn.</summary>
@@ -124,6 +131,7 @@ internal sealed class FeatureViewModel : ObservableObject
             : IsDns && status.Doh is { } doh
                 ? Strings.Format(doh.Fallback ? nameof(Strings.StatusDnsDohFallbackFormat) : nameof(Strings.StatusDnsDohFormat), doh.Server)
                 : Strings.StatusOn;
+        if (!IsDns) SetWarning(status);
         if (_statusText == text) return;
         _statusText = text;
         OnPropertyChanged(nameof(StatusText));

@@ -16,7 +16,7 @@ Tải trên trang Release: `LunaDNS-<phiên bản>-macos-arm64.dmg` (Apple Silic
    Chỉ làm vậy khi bạn tin nguồn tải.
 3. Bấm **Cài dịch vụ nền** trên banner rồi nhập mật khẩu (xem mục Giao diện). Lệnh cài chỉ chép thư mục `LunaDNS.app/Contents/MacOS/daemon/` vào `/Library/PrivilegedHelperTools/vn.lunavo.lunadns/` và xoá cờ quarantine trên bản chép, để launchd chạy được dịch vụ nền.
 
-Gỡ: nút **Gỡ khỏi máy** ở khu **Gỡ & dọn** của app (hỏi mật khẩu admin như lúc cài, chạy `lunadns uninstall` rồi thoát app), hoặc trong Terminal `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (hoặc `sudo lunadns uninstall` nếu máy có `/usr/local/bin`), rồi kéo LunaDNS từ Applications vào Thùng rác. Lệnh gỡ cũng xoá LaunchAgent **Tự chạy khi đăng nhập** nếu có.
+Gỡ: nút **Gỡ khỏi máy** ở **Cài đặt → Gỡ & dọn** của app (hỏi mật khẩu admin như lúc cài, chạy `lunadns uninstall` rồi thoát app), hoặc trong Terminal `sudo /Library/PrivilegedHelperTools/vn.lunavo.lunadns/lunadns uninstall` (hoặc `sudo lunadns uninstall` nếu máy có `/usr/local/bin`), rồi kéo LunaDNS từ Applications vào Thùng rác. Lệnh gỡ cũng xoá LaunchAgent **Tự chạy khi đăng nhập** nếu có.
 
 ## Cách hoạt động
 
@@ -60,7 +60,7 @@ Script dựng `artifacts/run/osx-arm64/LunaDNS.app` (chưa ký, chỉ để ch�
 
 Biểu tượng trên thanh menu là icon **template** đen trong suốt (macOS tự tô theo thanh menu sáng/tối). Ba trạng thái khác nhau bằng hình: **mờ** = tắt, **đặc** = đang bật, **có chấm tròn** = cần chú ý.
 
-Cửa sổ có bốn khu như bản Windows (Kiểm tra, Trạng thái, Cập nhật, Gỡ & dọn; xem [Bốn khu của cửa sổ](03-ba-cong-tac.md#bốn-khu-của-cửa-sổ)). Khác bản Windows:
+Cửa sổ có màn chính và trang **Cài đặt** như bản Windows (xem [Màn chính và trang Cài đặt](03-ba-cong-tac.md#màn-chính-và-trang-cài-đặt)). Khác bản Windows:
 
 - **Giao diện chạy quyền user, không tự đổi cấu hình hệ thống.** Mọi bật/tắt và trạng thái đều đi qua dịch vụ nền (socket `/var/run/lunadns.sock`). Kiểm tra (probe) vẫn chạy trong giao diện.
 - **Dịch vụ nền chưa cài:** giao diện hiện banner kèm nút **Cài dịch vụ nền**. Nút này mở hộp thoại mật khẩu của macOS (`osascript … with administrator privileges`) rồi chạy `lunadns install` đi kèm `.app`. Đã cài mà không trả lời, hoặc dịch vụ nền là bản cũ hơn ứng dụng (thường gặp sau khi nâng cấp app), thì banner hiện nút **Cài lại dịch vụ nền**. Hai công tắc xám tới khi dịch vụ nền trả lời.
@@ -68,12 +68,12 @@ Cửa sổ có bốn khu như bản Windows (Kiểm tra, Trạng thái, Cập nh
 - Giao diện hỏi lại dịch vụ nền mỗi 2 giây khi cửa sổ đang mở, nên bật/tắt bằng `lunadns on|off` trong Terminal cũng hiện lên giao diện. Cửa sổ đóng (chỉ còn biểu tượng thanh menu) hoặc thu nhỏ thì hỏi mỗi 15 giây; mở lại cửa sổ thì hỏi ngay.
 - Thẻ Định tuyến DNS hiện máy DoH đang trả lời (*"Đang bật · DoH: Cloudflare"*, xem [Định tuyến DNS](03-ba-cong-tac.md#định-tuyến-dns)). Dịch vụ nền bản cũ không gửi thông tin này: thẻ chỉ hiện *"Đang bật"*.
 - **Thoát & khôi phục** (menu bar, hoặc Cmd+Q, hoặc Quit trên Dock) gửi lệnh tắt hết cho dịch vụ nền, giống nghĩa nút trên Windows, và dịch vụ nền quên trạng thái đã nhớ nên lần khởi động sau không [tự bật lại](03-ba-cong-tac.md#tự-bật-lại). Kể cả khi tính năng được bật bằng `lunadns on`. Đăng xuất hoặc tắt máy cũng tắt hết, nhưng **giữ** trạng thái đã nhớ (app đọc lý do thoát macOS gửi kèm). Muốn để LunaDNS tiếp tục chạy thì chỉ đóng cửa sổ (nút đỏ): app vẫn ở biểu tượng trên thanh menu.
-- Ô **Tự bật lại sau khi khởi động máy hoặc cài lại dịch vụ nền** (khu Trạng thái) lưu vào `AutoResume` trong `/Library/Application Support/LunaDNS/settings.json`; trạng thái đã nhớ là `Wanted`. Ô không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
+- Ô **Tự bật lại sau khi khởi động máy hoặc cài lại dịch vụ nền** (**Cài đặt → Tự động**) lưu vào `AutoResume` trong `/Library/Application Support/LunaDNS/settings.json`; trạng thái đã nhớ là `Wanted`. Ô không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
 - **Cài lại dịch vụ nền** khi có tính năng đang bật: dịch vụ nền mới tự bật lại. Nâng cấp từ bản cũ chưa biết nhớ (0.10.0 trở về trước) thì app chụp trạng thái trước khi cài và tự bật lại sau khi cài; ô Tự bật lại đang tắt thì app hiện dải kèm nút **Bật lại**.
 - Nút **Tìm cấu hình hợp mạng** có trên macOS: dịch vụ nền tự kiểm, áp và lưu kết quả. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền** mới áp được. Chưa có ô Tự nhập DoH.
-- Dòng **Tự cập nhật danh sách tên miền** (khu **Cập nhật**) có trên macOS: dịch vụ nền tự xác minh chữ ký, áp và lưu (`DomainListUpdates` nằm trong `/Library/Application Support/LunaDNS/settings.json`). Dòng không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
-- Khu **Kiểm tra** có mục **Nâng cao** (kiểu cắt gói, độ trễ, máy chủ DoH dựng sẵn): thay đổi gửi cho dịch vụ nền và áp ngay, không cần tắt/bật lại. Chưa có ô **Tự nhập** cho DoH. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền**.
-- Ô **Tự chạy khi đăng nhập** (khu **Gỡ & dọn**) tạo LaunchAgent `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`: có hiệu lực từ lần đăng nhập **sau**, và app phải nằm trong `/Applications` (chạy từ chỗ khác thì LaunchAgent trỏ sai đường dẫn). Bật/tắt không cần mật khẩu admin.
+- Dòng **Tự cập nhật danh sách tên miền** (**Cài đặt → Cập nhật**) có trên macOS: dịch vụ nền tự xác minh chữ ký, áp và lưu (`DomainListUpdates` nằm trong `/Library/Application Support/LunaDNS/settings.json`). Dòng không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
+- Trang **Cài đặt** có mục **Nâng cao** (kiểu cắt gói, độ trễ, máy chủ DoH dựng sẵn): thay đổi gửi cho dịch vụ nền và áp ngay, không cần tắt/bật lại. Chưa có ô **Tự nhập** cho DoH. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền**.
+- Ô **Tự chạy khi đăng nhập** (**Cài đặt → Gỡ & dọn**) tạo LaunchAgent `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`: có hiệu lực từ lần đăng nhập **sau**, và app phải nằm trong `/Applications` (chạy từ chỗ khác thì LaunchAgent trỏ sai đường dẫn). Bật/tắt không cần mật khẩu admin.
 - Menu thanh menu có dòng trạng thái, hai công tắc có dấu tích, **Mở LunaDNS**, **Kiểm tra cập nhật**, **Tắt hết & khôi phục**, **Thoát & khôi phục**.
 - Nút **Gỡ khỏi máy** có trên macOS: chạy `lunadns uninstall` qua cùng hộp mật khẩu admin với **Cài dịch vụ nền**, rồi app thoát.
 - Settings và log của giao diện ở `~/Library/Application Support/LunaDNS` (kèm `gui.lock`, `gui.sock` để chỉ một bản giao diện chạy; mở lần hai thì cửa sổ đang chạy hiện lên).

@@ -6,16 +6,26 @@ There are two switches: Định tuyến DNS (DNS routing) and Proxy SNI (SNI pro
 
 Every system change is **written to the journal before it is made**, and undone in reverse order (LIFO). The app only touches things it created itself.
 
-## The four zones of the window
+## Home screen and Settings page
 
-The main window is arranged by what you want to do, top to bottom:
+The home screen keeps only what you use every day, top to bottom:
 
-| Zone | What is in it | See |
+| Part | What is in it | See |
 |---|---|---|
-| **Kiểm tra** (Check) | Check results by group, **Kiểm tra** (Check), **Áp dụng đề xuất** (Apply suggestions), **Tìm cấu hình hợp mạng** (Find a configuration that works), **Chẩn đoán** (Diagnose); right below is the **Nâng cao** (Advanced) section (Windows only) | [Check and suggestions](04-check-and-suggestions.md), [Advanced](05-advanced.md) |
-| **Trạng thái** (Status) | The two switches, the **Tự bật lại** (Turn back on) box and the **TÊN MIỀN** (Domains) section | this page |
+| **Header** | The app name and a **gear** button that opens the **Cài đặt** (Settings) page | below |
+| **Kiểm tra** (Check) | The **Kết luận** (Verdict) card (with its main button and the **…** button), the **Chi tiết** (Details) section (results by group), the **Vẫn không vào được?** (Still can't get in?) checklist | [Check and suggestions](04-check-and-suggestions.md) |
+| **Trạng thái** (Status) | The current-network line (with **Quên mạng này**, Forget this network), the two switches, the **TÊN MIỀN** (Domains) section | this page |
+| **Window foot** | The **Tắt hết & khôi phục** (Turn all off & restore) button | [Turning off](#turning-off) |
+
+Everything else is on the **Cài đặt** (Settings) page (the gear in the header). Click **← Quay lại** (Back) or press **Esc** to return to the home screen; banners still show at the top of that page too. **Mở LunaDNS** (Open LunaDNS) in the tray menu always takes you to the home screen, even if the window was last on the Settings page.
+
+| Section of **Cài đặt** | What is in it | See |
+|---|---|---|
+| **Nâng cao** (Advanced) | Split point, delay, DoH server (only shown when the background service supports it) | [Advanced](05-advanced.md) |
+| **Tự động** (Automatic) | The **Tự bật lại** (Turn back on) box, the **Nhớ cấu hình theo mạng** (Remember per network) box, the **Mạng đã lưu** (Saved networks) list | [Turn back on automatically](#turn-back-on-automatically-tự-bật-lại), [Saved networks](#saved-networks) |
 | **Cập nhật** (Update) | The line *"Đang dùng LunaDNS x.y.z"* ("Using LunaDNS x.y.z"), **Kiểm tra cập nhật** (Check for updates), **Tự cập nhật danh sách tên miền** (Auto-update domain list) | [Install](01-install.md#upgrade), [Auto-update the domain list](#auto-update-the-domain-list) |
-| **Gỡ & dọn** (Remove & clean up) | **Tắt hết & khôi phục** (Turn all off & restore), **Gỡ khỏi máy** (Remove from this PC; Setup version, and macOS), the **Tự chạy khi đăng nhập** (Start at sign-in) box, **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations), the **Mạng đã lưu** (Saved networks) list; the portable version also has a line telling you how to uninstall | [Turning off](#turning-off), [Saved networks](#saved-networks), [Start at sign-in](#start-at-sign-in), [Uninstall and cleanup](07-uninstall-and-cleanup.md) |
+| **Gỡ & dọn** (Remove & clean up) | The **Tự chạy khi đăng nhập** (Start at sign-in) box, **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations), **Gỡ khỏi máy** (Remove from this PC; Setup version, and macOS); the portable version also has a line telling you how to uninstall | [Start at sign-in](#start-at-sign-in), [Uninstall and cleanup](07-uninstall-and-cleanup.md) |
+| **Chẩn đoán** (Diagnose) | **Tạo báo cáo chẩn đoán** (Create diagnostic report), **Mở thư mục log** (Open log folder) | [Command line](06-command-line.md#report) |
 
 Banners (messages, new version, macOS background service) appear at the top of the window, **one at a time** by priority (errors > a new network that looks blocked > turn a feature back on > new version > ordinary messages). The rest are folded into a **+N thông báo** (+N notices) button that opens the list; close the banner on show and the next one comes up. The macOS background-service banner is the exception: it is always pinned on its own at the top.
 
@@ -49,7 +59,7 @@ The **TÊN MIỀN** (Domains) section lists the domain groups the two switches r
 
 ### Auto-update the domain list
 
-The **Tự cập nhật danh sách tên miền** (Auto-update domain list) row sits in the **Cập nhật** (Update) zone and has a switch and an **Cập nhật ngay** (Update now) button. When it is on, the app checks for a new list 30 seconds after launch and every 24 hours (after a network error it retries in 1 hour). A new list is applied to the running switches first and saved only after that succeeds. Turning the switch off goes back to the built-in list and removes layer-2 domains from the running rules.
+The **Tự cập nhật danh sách tên miền** (Auto-update domain list) row sits in **Settings → Cập nhật** (Update) and has a switch and an **Cập nhật ngay** (Update now) button. When it is on, the app checks for a new list 30 seconds after launch and every 24 hours (after a network error it retries in 1 hour). A new list is applied to the running switches first and saved only after that succeeds. Turning the switch off goes back to the built-in list and removes layer-2 domains from the running rules.
 
 | Status line | Meaning |
 |---|---|
@@ -85,7 +95,7 @@ When a feature you left on is now off (the box is off, turning back on failed, t
 
 When a configuration gets Steam through (after **Tìm cấu hình hợp mạng** (Find settings that suit your network), or a **Kiểm tra** (Check) that passes), LunaDNS remembers it for the network you are on, recognised by your router. When you come back to that network, it switches to the saved configuration by itself. On a network it has not seen, it runs a quiet check and, if Steam looks blocked, shows a band *"Mạng mới có vẻ chặn Steam."* ("The new network seems to block Steam.") with **Tìm cấu hình hợp mạng**. This only happens while at least one of the two switches is on.
 
-The Status zone shows the current network and whether a configuration is saved for it. Nothing is sent anywhere; profiles live in `profiles.json` next to `settings.json`. **Quên mạng này** (Forget this network) in the Status zone and **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations) in Remove & clean up delete them; Quit & restore keeps them, because they are not system changes. Untick **Nhớ cấu hình theo mạng** (Remember per network), under Turn back on automatically, to stop it.
+The Status zone on the home screen shows the current network and whether a configuration is saved for it. Nothing is sent anywhere; profiles live in `profiles.json` next to `settings.json`. **Quên mạng này** (Forget this network) in the Status zone and **Xoá mọi cấu hình theo mạng** (Delete all per-network configurations) in **Settings → Gỡ & dọn** delete them; Quit & restore keeps them, because they are not system changes. Untick **Nhớ cấu hình theo mạng** (Remember per network), in **Settings → Tự động**, under Turn back on, to stop it.
 
 ### Network not connected yet (captive portal)
 
@@ -93,17 +103,29 @@ Coffee-shop, hotel and airport Wi-Fi often makes you sign in on a web page befor
 
 ### Saved networks
 
-The **Gỡ & dọn** zone has a **Mạng đã lưu** (Saved networks) list: each row shows the network name, when it was last used, and the DoH server and split type of the remembered configuration, with a **Quên** (Forget) button that deletes just that network. **Xoá mọi cấu hình theo mạng** clears the whole list. While **Nhớ cấu hình theo mạng** is on and the current network already has a profile, manual changes in [Advanced](05-advanced.md) update that profile too, so switching networks back and forth does not re-apply an old configuration.
+The **Tự động** section of **Settings** has a **Mạng đã lưu** (Saved networks) list: each row shows the network name, when it was last used, and the DoH server and split type of the remembered configuration, with a **Quên** (Forget) button that deletes just that network. **Xoá mọi cấu hình theo mạng** clears the whole list. While **Nhớ cấu hình theo mạng** is on and the current network already has a profile, manual changes in [Advanced](05-advanced.md) (Settings page) update that profile too, so switching networks back and forth does not re-apply an old configuration.
 
 ### Start at sign-in
 
-The **Tự chạy khi đăng nhập** box in the **Gỡ & dọn** zone is off by default. When on, LunaDNS opens to the tray each time you sign in (see [System tray](02-running-as-admin.md#system-tray)). The box reads its state from the system and does not store its own: on Windows it is the per-user `\LunaDNS\Autostart-<SID>` task; on macOS it is the file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, created with user rights and no admin password. Turning the box off deletes that task/file; `--uninstall` (the Windows uninstaller) and the **Gỡ khỏi máy** button on macOS delete it too. If the app has moved, the box reports the old path and offers a **Sửa đường dẫn** (Fix path) button. On macOS, LunaDNS.app must be in the Applications folder before the box can be turned on.
+The **Tự chạy khi đăng nhập** box in **Settings → Gỡ & dọn** is off by default. When on, LunaDNS opens to the tray each time you sign in (see [System tray](02-running-as-admin.md#system-tray)). The box reads its state from the system and does not store its own: on Windows it is the per-user `\LunaDNS\Autostart-<SID>` task; on macOS it is the file `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`, created with user rights and no admin password. Turning the box off deletes that task/file; `--uninstall` (the Windows uninstaller) and the **Gỡ khỏi máy** button on macOS delete it too. If the app has moved, the box reports the old path and offers a **Sửa đường dẫn** (Fix path) button. On macOS, LunaDNS.app must be in the Applications folder before the box can be turned on.
+## System notifications
+
+When the window is hidden, minimised or not the active window, LunaDNS sends a system notification (Windows: a toast; macOS: Notification Center) in two cases: *"LunaDNS đã tự tắt một tính năng"* ("LunaDNS turned a feature off by itself": the feature kept failing and stopped; *"LunaDNS không tự bật lại được"*, "LunaDNS could not turn it back on", when turning a feature back on at start-up fails) and *"Mạng mới có vẻ chặn Steam"* ("The new network seems to block Steam", with *"LunaDNS chưa kết nối được Steam qua mạng này."*, "LunaDNS could not reach Steam on this network yet."). Each kind at most once in 10 minutes. Clicking a notification does **not** open the app: open LunaDNS from the tray. If the window is open and in use, you only get the banner as before. On macOS the notification is sent through "Script Editor"/`osascript`, so allow notifications for that entry in System Settings.
+
+## Quit-Steam reminder after the first turn-on
+
+The first time a switch is turned on successfully, a banner at the top of the window says *"Thoát hẳn Steam (khay Steam → Exit) rồi mở lại để Steam dùng đường mới."* ("Quit Steam completely (Steam tray icon → Exit) and reopen it so Steam uses the new path."). A running Steam keeps its old connections, so quit it completely (right-click the Steam tray icon → **Exit**; macOS: ⌘Q) and reopen it; the **Mở Steam** (Open Steam) button on the banner helps with the second step. The banner shows only once.
+
 ## PUBG mode: not supported
 
 LunaDNS currently **does not support PUBG**; the interface has no switch or check box for PUBG. If the hosts file still has `# LunaDNS` lines from an old test build, "Tắt hết & khôi phục" (Turn all off & restore) or `--cleanup` will undo them.
 
+## SNI proxy overload warning
+
+When the proxy has refused connections in the last 60 seconds (too many at once), the SNI proxy card shows an extra yellow line, *"Proxy SNI đang quá tải: một số kết nối đã đi thẳng, không qua LunaDNS (PAC có DIRECT dự phòng)."* ("The SNI proxy is overloaded: some connections went direct, not through LunaDNS (the PAC has a DIRECT fallback)."). Those refused connections go straight out thanks to the DIRECT fallback in the PAC, so they are not split: on an SNI-filtering network those connections may be blocked (half-loaded pages, missing images). The line hides itself after 60 seconds with no refused connection. If it keeps coming back, see [Troubleshooting](08-troubleshooting.md).
+
 ## Turning off
 
 - Flip a switch off: undoes that feature's part. If the undo fails, the service **keeps running**, the entry stays in the journal, and the message *"Một số thay đổi chưa hoàn tác được…"* ("Some changes could not be undone…") appears; turn it off again to retry.
-- **Tắt hết & khôi phục** (Turn all off & restore; in the **Gỡ & dọn** zone, or the tray menu): turns off every switch and puts the network settings back as before (*"Đã tắt hết và trả lại cấu hình mạng như trước."*, "Everything is off and the network settings are back as before."). Next time the app does not [turn anything back on](#turn-back-on-automatically-tự-bật-lại).
+- **Tắt hết & khôi phục** (Turn all off & restore; at the foot of the home screen, or the tray menu): turns off every switch and puts the network settings back as before (*"Đã tắt hết và trả lại cấu hình mạng như trước."*, "Everything is off and the network settings are back as before."). Next time the app does not [turn anything back on](#turn-back-on-automatically-tự-bật-lại).
 - A feature that keeps failing stops by itself and says *"… gặp lỗi lặp lại nên đã được tắt."* ("… kept failing, so it was turned off.")

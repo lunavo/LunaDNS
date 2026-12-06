@@ -167,6 +167,8 @@ public sealed class CoreFeatureServices(
 
         public int ActiveConnections => proxy.ActiveConnections;
 
+        public ProxyRejections Rejections => proxy.Rejections;
+
         public bool TryApplyTuning(FeatureTuning tuning)
         {
             ArgumentNullException.ThrowIfNull(tuning);
