@@ -302,6 +302,7 @@ internal static class Strings
     public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
     public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
     public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
+    public static string OpenFromTrayHint => Get(nameof(OpenFromTrayHint));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";
