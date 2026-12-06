@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using LunaDns.Core.Signing;
 
 namespace LunaDns.Core.Domains;
 
@@ -9,7 +10,7 @@ public static class DomainListSigning
     public static string PublicKey(ECDsa key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        return Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        return SignedEnvelope.PublicKey(key);
     }
 
     public static byte[] Sign(DomainListSource source, long serial, DateTimeOffset issued, ECDsa key, string keyId)
@@ -19,10 +20,7 @@ public static class DomainListSigning
         var payload = JsonSerializer.SerializeToUtf8Bytes(
             new DomainListPayload(DomainListVerifier.SupportedFormat, serial, issued, source.Groups.ToDictionary(kv => kv.Key, kv => (List<string>?)kv.Value, StringComparer.Ordinal)),
             DomainListJsonContext.Default.DomainListPayload);
-        var signature = key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        return JsonSerializer.SerializeToUtf8Bytes(
-            new DomainListEnvelope(keyId, Convert.ToBase64String(payload), Convert.ToBase64String(signature)),
-            DomainListJsonContext.Default.DomainListEnvelope);
+        return SignedEnvelope.Seal(payload, key, keyId);
     }
 
     /// <summary>Đọc file nguồn data/domain-list.json; null nếu thiếu "groups". Ném JsonException nếu JSON hỏng.</summary>

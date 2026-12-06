@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using System.Text.Json;
+using LunaDns.Core.Signing;
 
 namespace LunaDns.Core.Domains;
 
@@ -14,7 +14,7 @@ public static class DomainListVerifier
     public const int MaxPerGroup = 200;
     public const int MaxTotal = 1000;
     public const int SupportedFormat = 1;
-    public const int SignatureBytes = 64;
+    public const int SignatureBytes = SignedEnvelope.SignatureBytes;
 
     private static readonly Dictionary<string, DomainGroup> Groups = new(StringComparer.Ordinal)
     {
@@ -31,32 +31,15 @@ public static class DomainListVerifier
     public static DomainListVerification Verify(ReadOnlySpan<byte> file, IReadOnlyDictionary<string, string> keys, long highestSerial, bool requireNewer = true)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        if (file.Length > MaxBytes) return new(DomainListOutcome.TooLarge);
-
-        DomainListEnvelope? envelope;
-        try
+        var opened = SignedEnvelope.Open(file, keys, MaxBytes);
+        switch (opened.Outcome)
         {
-            envelope = JsonSerializer.Deserialize(file, DomainListJsonContext.Default.DomainListEnvelope);
+            case EnvelopeOutcome.TooLarge: return new(DomainListOutcome.TooLarge);
+            case EnvelopeOutcome.Malformed: return new(DomainListOutcome.Malformed);
+            case EnvelopeOutcome.UnknownKey: return new(DomainListOutcome.UnknownKey);
+            case EnvelopeOutcome.BadSignature: return new(DomainListOutcome.BadSignature);
         }
-        catch (JsonException)
-        {
-            return new(DomainListOutcome.Malformed);
-        }
-        if (envelope?.KeyId is null || envelope.Payload is null || envelope.Sig is null) return new(DomainListOutcome.Malformed);
-        if (!keys.TryGetValue(envelope.KeyId, out var publicKey)) return new(DomainListOutcome.UnknownKey);
-
-        byte[] payload, signature;
-        try
-        {
-            payload = Convert.FromBase64String(envelope.Payload);
-            signature = Convert.FromBase64String(envelope.Sig);
-        }
-        catch (FormatException)
-        {
-            return new(DomainListOutcome.Malformed);
-        }
-        if (signature.Length != SignatureBytes) return new(DomainListOutcome.Malformed);
-        if (!SignatureValid(publicKey, payload, signature)) return new(DomainListOutcome.BadSignature);
+        var payload = opened.Payload!;
 
         DomainListPayload? body;
         try
@@ -97,19 +80,5 @@ public static class DomainListVerifier
             groups[group] = kept;
         }
         return new(DomainListOutcome.Accepted, new DomainListUpdate(body.Serial.Value, body.Issued.Value, groups, file.ToArray()), dropped);
-    }
-
-    private static bool SignatureValid(string publicKey, byte[] payload, byte[] signature)
-    {
-        try
-        {
-            using var ecdsa = ECDsa.Create();
-            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
-            return ecdsa.VerifyData(payload, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException)
-        {
-            return false;
-        }
     }
 }
