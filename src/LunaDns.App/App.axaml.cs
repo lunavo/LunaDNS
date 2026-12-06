@@ -6,6 +6,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using LunaDns.App.Notifications;
 using LunaDns.App.ViewModels;
 using LunaDns.Core.Features;
 using LunaDns.App.Views;
@@ -50,8 +51,9 @@ internal sealed partial class App : Application, IDisposable
             Dispatcher.UIThread.UnhandledException += OnUnhandledException;
 
             var prompts = new DialogPrompts(() => ShowWindow());
+            var notifications = new AppNotifications(new NotificationGate(TimeProvider.System, CreateNotifier(Services.LoggerFactory), IsWindowActive));
             _viewModel = new MainViewModel(Services, prompts, new SystemShell(), QuitAsync, ServiceInstaller(), PlatformInfo.CreateNetworkIdentity(),
-                PlatformInfo.CreateAutostart(Services.Paths));
+                PlatformInfo.CreateAutostart(Services.Paths), notifications);
             _window = new MainWindow { DataContext = _viewModel };
             _window.PropertyChanged += OnWindowPropertyChanged;
             desktop.MainWindow = _window;
@@ -67,6 +69,21 @@ internal sealed partial class App : Application, IDisposable
         }
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>L2: toast WinRT trên Windows, osascript trên macOS.</summary>
+#pragma warning disable CA1859 // nền tảng nào cũng trả về INotifier cho NotificationGate
+    private static INotifier CreateNotifier(ILoggerFactory loggerFactory)
+    {
+#if MACOS
+        return new MacOS.MacNotifier(loggerFactory.CreateLogger<MacOS.MacNotifier>());
+#else
+        return new WindowsToastNotifier(loggerFactory.CreateLogger<WindowsToastNotifier>());
+#endif
+    }
+#pragma warning restore CA1859
+
+    /// <summary>L2: chỉ im lặng khi người dùng đang nhìn cửa sổ: hiện, không thu nhỏ và đang có focus.</summary>
+    private bool IsWindowActive() => _window is { IsVisible: true, IsActive: true, WindowState: not WindowState.Minimized };
 
     /// <summary>macOS: nút "Cài dịch vụ nền" chạy lunadns đi kèm app qua osascript. Không thấy file thì báo lệnh gõ tay.</summary>
     private static Func<Task<Features.ServiceInstallResult>>? ServiceInstaller()

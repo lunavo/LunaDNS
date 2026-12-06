@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using LunaDns.App.DomainList;
 using LunaDns.App.Features;
 using LunaDns.App.NetworkProfiles;
+using LunaDns.App.Notifications;
 using LunaDns.App.Updates;
 using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Dns;
@@ -95,9 +96,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <param name="installService">macOS: cài dịch vụ nền (osascript). null trên Windows.</param>
     /// <param name="networkIdentity">Nhận diện mạng cho hồ sơ theo mạng; null thì tắt tính năng (test).</param>
     public MainViewModel(AppServices services, IUserPrompts prompts, ISystemShell shell, Func<Task> quit,
-        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null)
+        Func<Task<ServiceInstallResult>>? installService = null, INetworkIdentity? networkIdentity = null, IAutostart? autostart = null,
+        AppNotifications? notifications = null)
     {
         _installService = installService;
+        _notifications = notifications;
         _services = services;
         _route = new RouteMonitor((features, token) => Task.Run(() => _services.CheckRouteAsync(features, token), token));
         _route.Changed += (_, _) =>
@@ -108,11 +111,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _verdict = VerdictCard.From(null, null, new VerdictStatus(services.Features.Status, []), null);
         _prompts = prompts;
         _shell = shell;
-        _enabler = new FeatureEnabler((feature, allowOverride) => Task.Run(() => _services.Features.EnableAsync(feature, allowOverride)),
-            prompts.ConfirmAsync);
+        _enabler = new FeatureEnabler(EnableViaServiceAsync, prompts.ConfirmAsync);
         _maintenance = new Maintenance(prompts, shell, autostart);
         UpdateBanner = new UpdateBannerViewModel(shell, AppInfo.Version, OnError,
             () => _services.Settings.SkippedUpdateVersion, version => SaveSettings(s => s with { SkippedUpdateVersion = version }), Banners);
+        SteamHint = new SteamRestartHintViewModel(shell, Banners, () => _services.Settings.SteamRestartHintShown,
+            () => SaveSettings(s => s with { SteamRestartHintShown = true }), OnError);
         Banners.Changed += (_, _) => RaiseBannerProperties();
         _quit = quit;
         Autostart = new AutostartViewModel(autostart, OnError, services.LoggerFactory.CreateLogger<AutostartViewModel>());
@@ -300,6 +304,21 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public UpdateBannerViewModel UpdateBanner { get; }
 
+    /// <summary>L3: nhắc thoát hẳn Steam rồi mở lại, một lần sau lần bật đầu.</summary>
+    public SteamRestartHintViewModel SteamHint { get; }
+
+    public bool ShowSteamHintBanner => SteamHint.IsVisible && Banners.IsShown(BannerKind.SteamHint);
+
+    private readonly AppNotifications? _notifications;
+
+    /// <summary>Mọi đường bật tính năng đi qua đây; bật thành công thì (lần đầu) hiện nhắc Steam. Tiếp tục trên luồng UI vì FeatureEnabler được gọi từ đó.</summary>
+    private async Task<FeatureResult> EnableViaServiceAsync(Feature feature, bool allowOverride)
+    {
+        var result = await Task.Run(() => _services.Features.EnableAsync(feature, allowOverride));
+        if (result.Outcome == FeatureOutcome.Enabled) SteamHint.OnFeatureEnabled();
+        return result;
+    }
+
     /// <summary>K3: mỗi lúc một banner; còn lại gộp thành "+N thông báo".</summary>
     internal BannerQueue Banners { get; } = new();
 
@@ -354,6 +373,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowResumeBanner));
         OnPropertyChanged(nameof(ShowNetworkBlockedBanner));
         OnPropertyChanged(nameof(ShowUpdateBanner));
+        OnPropertyChanged(nameof(ShowSteamHintBanner));
         OnPropertyChanged(nameof(ShowMessageBanner));
         OnPropertyChanged(nameof(HasOverflow));
         OnPropertyChanged(nameof(OverflowText));
@@ -834,6 +854,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowNetworkLine));
         OnPropertyChanged(nameof(ShowNetworkBlocked));
         Banners.Set(BannerKind.NetworkBlocked, ShowNetworkBlocked ? Strings.NetworkBlockedBanner : null);
+        _notifications?.NetworkBlockedQueued(ShowNetworkBlocked);
         OnPropertyChanged(nameof(CanForgetNetwork));
     }
 
@@ -1607,6 +1628,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private void OnFeatureStopped(object? sender, FeatureStoppedEventArgs e) =>
         Dispatcher.UIThread.Post(() =>
         {
+            _notifications?.FeatureStopped(e);
             Card(e.Feature)?.SetError(Strings.FeatureStoppedShort);
             ShowMessage(ErrorMessages.Stopped(e), Tone.Error);
             Refresh();
