@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:LunaDns.App"
+             xmlns:vm="using:LunaDns.App.ViewModels"
+             xmlns:np="using:LunaDns.App.NetworkProfiles"
+             xmlns:v="using:LunaDns.App.Views"
+             x:Class="LunaDns.App.Views.SettingsView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <!-- L1 (spec 2026-12-06): trang Cài đặt cùng cửa sổ; "← Quay lại" hoặc Esc về màn chính. Lệnh giữ nguyên, chỉ dời chỗ. -->
+  <ScrollViewer>
+    <StackPanel Margin="20,8,20,20" Spacing="16">
+
+      <StackPanel Spacing="4">
+        <Button x:Name="BackButton" Classes="flat" Padding="6,2" Margin="-6,0,0,0" HorizontalAlignment="Left"
+                Command="{Binding BackCommand}" Content="{x:Static app:Strings.BackButton}" />
+        <TextBlock Text="{x:Static app:Strings.SettingsTitle}" FontSize="24" FontWeight="SemiBold" />
+      </StackPanel>
+
+      <v:BannersView Margin="0,-16,0,0" />
+
+      <Expander HorizontalAlignment="Stretch" IsVisible="{Binding HasAdvancedSettings}">
+        <Expander.Header>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Classes="button" Data="{DynamicResource Icon.Advanced}" />
+            <TextBlock Text="{x:Static app:Strings.AdvancedHeader}" />
+          </StackPanel>
+        </Expander.Header>
+        <StackPanel Spacing="8">
+          <TextBlock Text="{x:Static app:Strings.SplitModeLabel}" />
+          <ComboBox SelectedIndex="{Binding SplitModeIndex}" HorizontalAlignment="Stretch">
+            <ComboBoxItem Content="{x:Static app:Strings.SplitModeFirstByte}" />
+            <ComboBoxItem Content="{x:Static app:Strings.SplitModeMidSni}" />
+          </ComboBox>
+          <CheckBox IsChecked="{Binding SplitRecords}" Content="{x:Static app:Strings.SplitRecordsLabel}" />
+          <TextBlock Classes="secondary" Text="{x:Static app:Strings.SplitRecordsHint}" TextWrapping="Wrap" />
+          <TextBlock Text="{x:Static app:Strings.SplitDelayLabel}" />
+          <NumericUpDown Value="{Binding SplitDelayMs}" Minimum="0" Maximum="20" Increment="1" FormatString="0" />
+          <TextBlock Text="{x:Static app:Strings.DohLabel}" />
+          <Grid ColumnDefinitions="*,Auto">
+            <ComboBox ItemsSource="{Binding DohItems}" SelectedIndex="{Binding DohIndex}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Margin="8,0,0,0" Command="{Binding MeasureDohCommand}" Content="{Binding DohMeasureLabel}" />
+          </Grid>
+          <StackPanel Spacing="6" IsVisible="{Binding IsCustomDoh}">
+            <TextBlock Text="{x:Static app:Strings.DohCustomUrlLabel}" />
+            <TextBox Text="{Binding CustomDohUrl}" Watermark="https://dns.example.net/dns-query" />
+            <TextBlock Text="{x:Static app:Strings.DohCustomAddressesLabel}" />
+            <TextBox Text="{Binding CustomDohAddresses}" />
+            <Button Command="{Binding SaveCustomDohCommand}" Content="{x:Static app:Strings.DohCustomSave}" />
+            <TextBlock Classes="secondary" Text="{Binding CustomDohStatus}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </Expander>
+
+      <!-- Khu Tự động: Tự bật lại (F1) và Nhớ cấu hình theo mạng + Mạng đã lưu (spec 2026-11-28, D4) -->
+      <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneAutomatic}" />
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <!-- F1: Tự bật lại (ẩn khi dịch vụ nền là bản cũ hoặc không trả lời) -->
+          <StackPanel Spacing="2" IsVisible="{Binding ShowAutoResume}">
+            <CheckBox MinWidth="0" Content="{x:Static app:Strings.AutoResumeSwitch}"
+                      IsChecked="{Binding AutoResume, Mode=OneWay}" Command="{Binding ToggleAutoResumeCommand}" />
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.AutoResumeHint}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- Nhớ cấu hình theo mạng (spec 2026-11-28): hiện trên cả hai nền tảng -->
+          <StackPanel Spacing="2">
+            <CheckBox MinWidth="0" Content="{x:Static app:Strings.RememberPerNetworkSwitch}"
+                      IsChecked="{Binding RememberPerNetwork, Mode=OneWay}" Command="{Binding ToggleRememberPerNetworkCommand}" />
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.RememberPerNetworkHint}" TextWrapping="Wrap" />
+          </StackPanel>
+          <!-- D4: mạng đã lưu, mỗi dòng có nút Quên -->
+          <StackPanel Spacing="4" IsVisible="{Binding HasSavedNetworks}">
+            <TextBlock Classes="section" Text="{x:Static app:Strings.SavedNetworksTitle}" />
+            <ItemsControl ItemsSource="{Binding SavedNetworks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="np:SavedNetworkRowViewModel">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                      <TextBlock Classes="secondary" FontSize="12" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Margin="8,0,0,0" Padding="8,2" VerticalAlignment="Center"
+                            Command="{Binding ForgetCommand}" Content="{x:Static app:Strings.ForgetSavedNetwork}"
+                            AutomationProperties.Name="{Binding AutomationName}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Khu Cập nhật: bản app và danh sách tên miền lớp 2 (D4) -->
+      <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneUpdate}" />
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding VersionText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Margin="12,0,0,0" Command="{Binding CheckUpdateCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Classes="button" Data="{DynamicResource Icon.Check}" />
+                <TextBlock Text="{x:Static app:Strings.CheckUpdateButton}" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <!-- Dòng "Tự cập nhật danh sách" (spec D4): ẩn khi dịch vụ nền là bản cũ -->
+          <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding DomainList.IsVisible}">
+            <CheckBox VerticalAlignment="Center" MinWidth="0" Content="{x:Static app:Strings.DomainListSwitch}"
+                      IsChecked="{Binding DomainList.IsEnabled, Mode=OneWay}" Command="{Binding DomainList.ToggleCommand}" />
+            <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+              <TextBlock Classes="tone" FontSize="12" Text="{Binding DomainList.StatusText}" TextWrapping="Wrap"
+                         Classes.error="{Binding DomainList.StatusTone, Converter={x:Static v:ToneConverters.IsError}}" />
+              <TextBlock Classes="secondary" FontSize="12" Text="{Binding DomainList.ResultText}"
+                         IsVisible="{Binding DomainList.ResultText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+            <Button Grid.Column="2" Padding="10,4" FontSize="12" VerticalAlignment="Center" Classes="flat"
+                    Content="{x:Static app:Strings.DomainListCheckNow}" Command="{Binding DomainList.CheckNowCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Khu Gỡ &amp; dọn: không có nút Gỡ thì hiện cách gỡ theo guide. Tắt hết ở cuối Màn chính (L1). -->
+      <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneCleanup}" />
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <!-- F1 (spec 2026-11-29): trạng thái đọc từ hệ thống (task/plist), không lưu trong settings -->
+          <StackPanel Spacing="2" IsVisible="{Binding Autostart.IsSupported}">
+            <CheckBox MinWidth="0" Content="{x:Static app:Strings.AutostartSwitch}"
+                      IsChecked="{Binding Autostart.IsOn, Mode=OneWay}" Command="{Binding Autostart.ToggleCommand}" />
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.AutostartHint}" TextWrapping="Wrap" />
+            <TextBlock Classes="tone error" FontSize="12" Text="{Binding Autostart.HintText}" TextWrapping="Wrap" IsVisible="{Binding Autostart.HasHint}" />
+            <Button Content="{x:Static app:Strings.AutostartRepair}" Command="{Binding Autostart.RepairCommand}"
+                    IsVisible="{Binding Autostart.CanRepair}" HorizontalAlignment="Left" />
+          </StackPanel>
+          <WrapPanel>
+            <Button Command="{Binding ClearNetworkProfilesCommand}" Margin="0,0,8,0">
+              <TextBlock Text="{x:Static app:Strings.ClearNetworkProfiles}" />
+            </Button>
+            <Button Command="{Binding UninstallAppCommand}" IsVisible="{Binding CanUninstall}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Classes="button" Data="{DynamicResource Icon.Close}" />
+                <TextBlock Text="{x:Static app:Strings.UninstallButton}" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+          <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.UninstallHint}" TextWrapping="Wrap"
+                     IsVisible="{Binding !CanUninstall}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Khu Chẩn đoán (L1): cùng lệnh với menu "…" của thẻ Kết luận và checklist K4 -->
+      <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneDiagnostics}" />
+      <Border Classes="card">
+        <WrapPanel>
+          <Button Command="{Binding DiagnosticsCommand}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Classes="button" Data="{DynamicResource Icon.Diagnostics}" />
+              <TextBlock Text="{x:Static app:Strings.DiagnosticsReportButton}" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding OpenLogFolderCommand}" Content="{x:Static app:Strings.OpenLogFolderButton}" />
+        </WrapPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

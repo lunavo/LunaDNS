@@ -133,6 +133,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         CheckUpdateCommand = new AsyncCommand(CheckUpdateAsync, OnError);
         UninstallAppCommand = new AsyncCommand(UninstallAppAsync, OnError);
         DismissMessageCommand = new AsyncCommand(DismissMessageAsync, OnError);
+        _pages.PropertyChanged += OnPageChanged;
         QuitCommand = new AsyncCommand(quit, OnError);
         InstallServiceCommand = new AsyncCommand(InstallServiceAsync, OnError);
         ResumeCommand = new AsyncCommand(ResumeMissingAsync, OnError);
@@ -216,6 +217,46 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         get => _showProbeCustomHint;
         private set => SetProperty(ref _showProbeCustomHint, value);
+    }
+
+    private readonly PageNavigator _pages = new();
+
+    /// <summary>L1 (spec 2026-12-06): Màn chính hoặc trang Cài đặt, cùng cửa sổ.</summary>
+    public AppPage Page => _pages.Page;
+
+    public bool IsHomePage => _pages.IsHome;
+
+    public bool IsSettingsPage => _pages.IsSettings;
+
+    public AsyncCommand OpenSettingsCommand => _openSettings ??= new AsyncCommand(() =>
+    {
+        _pages.OpenSettings();
+        return Task.CompletedTask;
+    }, OnError);
+
+    public AsyncCommand BackCommand => _back ??= new AsyncCommand(() =>
+    {
+        _pages.Back();
+        return Task.CompletedTask;
+    }, OnError);
+
+    private AsyncCommand? _openSettings;
+    private AsyncCommand? _back;
+
+    /// <summary>Khay "Mở LunaDNS" luôn mở màn chính.</summary>
+    public void ShowHomePage() => _pages.Back();
+
+    /// <summary>Esc trong cửa sổ chính: true nếu đã dùng (đang ở Cài đặt, quay về màn chính).</summary>
+    public bool HandleEscape() => _pages.HandleEscape();
+
+    private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PageNavigator.Page): OnPropertyChanged(nameof(Page)); break;
+            case nameof(PageNavigator.IsHome): OnPropertyChanged(nameof(IsHomePage)); break;
+            case nameof(PageNavigator.IsSettings): OnPropertyChanged(nameof(IsSettingsPage)); break;
+        }
     }
 
     public AsyncCommand CheckCommand { get; }

@@ -104,7 +104,7 @@ internal sealed partial class App : Application, IDisposable
         // Icon template (đen + alpha): macOS tự tô theo thanh menu sáng/tối, như icon hệ thống.
         MacOSProperties.SetIsTemplateIcon(_tray, true);
 #endif
-        _tray.Clicked += (_, _) => ShowWindow();
+        _tray.Clicked += (_, _) => ShowHome();
         UpdateTray();
         _viewModel!.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.DisableAllCommand.CanExecuteChanged += OnTrayStateChanged;
@@ -195,7 +195,7 @@ internal sealed partial class App : Application, IDisposable
         {
             case TrayAction.ToggleDns: vm.Features.Single(f => f.Feature == Feature.DnsRouting).ToggleCommand.Execute(null); break;
             case TrayAction.ToggleSni: vm.Features.Single(f => f.Feature == Feature.SniProxy).ToggleCommand.Execute(null); break;
-            case TrayAction.Open: ShowWindow(); break;
+            case TrayAction.Open: ShowHome(); break;
             case TrayAction.CheckUpdate: vm.CheckUpdateCommand.Execute(null); break;
             case TrayAction.DisableAll: vm.DisableAllCommand.Execute(null); break;
             case TrayAction.Quit: _ = QuitAsync(); break;
@@ -222,6 +222,13 @@ internal sealed partial class App : Application, IDisposable
     {
         if (sender is not Window window || (e.Property != Visual.IsVisibleProperty && e.Property != Window.WindowStateProperty)) return;
         _viewModel?.SetWindowShown(window.IsVisible && window.WindowState != WindowState.Minimized);
+    }
+
+    /// <summary>L1: khay (bấm icon hoặc "Mở LunaDNS") luôn mở màn chính; hộp thoại và lần chạy hai vẫn giữ trang đang mở.</summary>
+    private void ShowHome()
+    {
+        _viewModel?.ShowHomePage();
+        ShowWindow();
     }
 
     private MainWindow ShowWindow()

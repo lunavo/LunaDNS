@@ -331,4 +331,9 @@
   <data name="StillStuckDiagnostics" xml:space="preserve"><value>Vẫn kẹt: tạo báo cáo chẩn đoán rồi gửi kèm khi hỏi hỗ trợ.</value></data>
   <data name="OpenHostsFolder" xml:space="preserve"><value>Mở thư mục hosts</value></data>
   <data name="HostsOverridesFormat" xml:space="preserve"><value>File hosts có {0} dòng đè tên miền đang định tuyến ({1}): các tên này không đi qua LunaDNS. LunaDNS không sửa file hosts; nếu không cần các dòng này, mở thư mục hosts và tự xoá.</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Cài đặt</value></data>
+  <data name="BackButton" xml:space="preserve"><value>← Quay lại</value></data>
+  <data name="ZoneAutomatic" xml:space="preserve"><value>Tự động</value></data>
+  <data name="ZoneDiagnostics" xml:space="preserve"><value>Chẩn đoán</value></data>
+  <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
 </root>
