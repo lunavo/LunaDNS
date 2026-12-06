@@ -51,6 +51,9 @@ public sealed record AppSettings
     /// <summary>D5: phiên bản đã bấm "Bỏ qua bản này" (ba số, vd "0.12.0"). Tuỳ chọn: file cũ không có thì null; bản mới hơn vẫn báo.</summary>
     public string? SkippedUpdateVersion { get; init; }
 
+    /// <summary>0.14 L3: đã nhắc "thoát hẳn Steam rồi mở lại" sau lần bật đầu. Tuỳ chọn: file cũ không có thì false.</summary>
+    public bool SteamRestartHintShown { get; init; }
+
     /// <summary>Hàm chứ không phải thuộc tính, để không bị ghi ra settings.json.</summary>
     public DohProvider EffectiveDoh() =>
         Doh is { } doh && Enum.IsDefined(doh)

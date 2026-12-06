@@ -307,6 +307,11 @@ internal static class Strings
     public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
     public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
     public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
+    public static string NotifyFeatureStoppedTitle => Get(nameof(NotifyFeatureStoppedTitle));
+    public static string NotifyNetworkBlockedTitle => Get(nameof(NotifyNetworkBlockedTitle));
+    public static string NotifyNetworkBlockedBody => Get(nameof(NotifyNetworkBlockedBody));
+    public static string SteamRestartHint => Get(nameof(SteamRestartHint));
+    public static string SteamRestartOpenButton => Get(nameof(SteamRestartOpenButton));
     public static string OpenFromTrayHint => Get(nameof(OpenFromTrayHint));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>

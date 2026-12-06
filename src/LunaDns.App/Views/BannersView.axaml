@@ -105,6 +105,22 @@
       </Grid>
     </Border>
 
+    <!-- L3 (spec 0.14): nhắc thoát hẳn Steam rồi mở lại, một lần sau lần bật đầu -->
+    <Border Margin="0,16,0,0" Classes="banner" IsVisible="{Binding ShowSteamHintBanner}">
+      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+        <PathIcon Classes="tone info" VerticalAlignment="Top" Margin="0,2,8,0" />
+        <TextBlock Grid.Column="1" Text="{Binding SteamHint.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Padding="6,2" HorizontalAlignment="Left" Background="Transparent"
+                Command="{Binding SteamHint.OpenSteamCommand}" Content="{x:Static app:Strings.SteamRestartOpenButton}" />
+        <Button Grid.Column="2" Margin="8,0,0,0" Padding="4" VerticalAlignment="Top" Background="Transparent"
+                Command="{Binding SteamHint.DismissCommand}"
+                ToolTip.Tip="{x:Static app:Strings.DismissMessage}"
+                AutomationProperties.Name="{x:Static app:Strings.DismissMessage}">
+          <PathIcon Data="{DynamicResource Icon.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+    </Border>
+
     <!-- K3 (spec 2026-12-05): mỗi lúc một banner, phần còn lại gộp ở đây; bấm một dòng để đưa nó lên khe hiển thị -->
     <StackPanel Margin="0,16,0,0" Spacing="6" IsVisible="{Binding HasOverflow}">
       <Button Classes="link" Padding="6,2" Background="Transparent" HorizontalAlignment="Left"
