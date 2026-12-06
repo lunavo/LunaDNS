@@ -245,22 +245,12 @@ public sealed class JsonFileSettingsStoreTests : IDisposable
     {
         var path = PathOf("settings.json");
         new JsonFileSettingsStore(path).Save(new AppSettings { RememberPerNetwork = false });
-        var release = LockBriefly(path, TimeSpan.FromMilliseconds(100));
+        var release = FileLock.Briefly(path, TimeSpan.FromMilliseconds(100));
 
         Assert.False(new JsonFileSettingsStore(path).Load().RememberPerNetwork);
         await release;
     }
 
-    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
-    private static Task LockBriefly(string path, TimeSpan after)
-    {
-        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        return Task.Run(async () =>
-        {
-            await Task.Delay(after);
-            await locked.DisposeAsync();
-        });
-    }
 
     [Fact]
     public void CorruptFile_WhoseQuarantineFails_StillLoadsDefaults()

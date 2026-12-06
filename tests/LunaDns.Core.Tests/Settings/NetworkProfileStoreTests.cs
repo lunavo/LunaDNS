@@ -89,22 +89,12 @@ public sealed class NetworkProfileStoreTests : IDisposable
     public async Task BrieflyLockedFile_IsReadAfterRetrying()
     {
         new NetworkProfileStore(FilePath).Upsert(Profile("a", T0));
-        var release = LockBriefly(FilePath, TimeSpan.FromMilliseconds(100));
+        var release = FileLock.Briefly(FilePath, TimeSpan.FromMilliseconds(100));
 
         Assert.Single(new NetworkProfileStore(FilePath).All);
         await release;
     }
 
-    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
-    private static Task LockBriefly(string path, TimeSpan after)
-    {
-        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        return Task.Run(async () =>
-        {
-            await Task.Delay(after);
-            await locked.DisposeAsync();
-        });
-    }
 
     [Fact]
     public void CorruptFile_WhoseQuarantineFails_StartsEmpty()

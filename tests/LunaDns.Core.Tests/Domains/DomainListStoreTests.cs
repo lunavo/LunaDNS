@@ -76,22 +76,12 @@ public sealed class DomainListStoreTests : IDisposable
     public async Task Briefly_locked_file_is_read_after_retrying()
     {
         new DomainListStore(FilePath, Keys).Save(new DomainListStoreData(Update(7), 9, Now));
-        var release = LockBriefly(FilePath, TimeSpan.FromMilliseconds(100));
+        var release = FileLock.Briefly(FilePath, TimeSpan.FromMilliseconds(100));
 
         Assert.Equal(9, new DomainListStore(FilePath, Keys).Load().HighestSerial);
         await release;
     }
 
-    /// <summary>Giữ file độc quyền rồi nhả sau <paramref name="after"/> (như antivirus/OneDrive khoá thoáng qua).</summary>
-    private static Task LockBriefly(string path, TimeSpan after)
-    {
-        var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        return Task.Run(async () =>
-        {
-            await Task.Delay(after);
-            await locked.DisposeAsync();
-        });
-    }
 
     [Fact]
     public void Corrupt_file_whose_quarantine_fails_loads_empty()
