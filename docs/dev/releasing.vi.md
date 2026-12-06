@@ -20,7 +20,8 @@ git push origin main vx.y.z
    - Job `release` (`windows-latest`): kiểm tag khớp `<Version>` và có file release notes, build, chạy test Core, Platform.Windows và App (`net8.0-windows`), chạy `build/publish.ps1`, rồi tạo bản nháp bằng `gh release create --draft`.
    - Phiên bản bắt đầu bằng `0.` tự được đánh dấu **prerelease**.
 5. **Thử tay các file trong bản nháp.** Tải về (đăng nhập bằng tài khoản người duy trì mới thấy bản nháp), kiểm `SHA256SUMS.txt`, cài trên máy sạch. Windows Sandbox (`build/sandbox/LunaDNS.wsb`) dùng được cho cả Setup lẫn zip portable.
-6. **Phát hành:**
+6. **Ký manifest cập nhật.** Kiểm commit của tag đúng là commit đã gộp; chạy `./build/sign-release.ps1 -Version X.Y.Z` (cần khoá `~/.lunadns/release-2026a.pem`); thiếu `update-manifest.json` thì app chỉ mở trang Release thay vì tự cập nhật.
+7. **Phát hành:**
 
 ```bash
 gh release edit vx.y.z -R lunavo/LunaDNS --draft=false

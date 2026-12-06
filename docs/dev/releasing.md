@@ -20,7 +20,8 @@ git push origin main vx.y.z
    - Job `release` (`windows-latest`): checks the tag matches `<Version>` and that the release notes file exists, builds, runs Core, Platform.Windows and App (`net8.0-windows`) tests, runs `build/publish.ps1`, then creates the draft with `gh release create --draft`.
    - Versions starting with `0.` are marked **prerelease** automatically.
 5. **Test the draft assets by hand.** Download them (you are signed in as a maintainer, so you can see the draft), check `SHA256SUMS.txt`, and install on a clean machine. Windows Sandbox (`build/sandbox/LunaDNS.wsb`) works for the Setup exe and the portable zip.
-6. **Publish:**
+6. **Sign the update manifest.** Check the tag commit is the merged one, then run `./build/sign-release.ps1 -Version X.Y.Z` (needs the key `~/.lunadns/release-2026a.pem`). Without `update-manifest.json` the app only opens the Release page instead of updating itself.
+7. **Publish:**
 
 ```bash
 gh release edit vx.y.z -R lunavo/LunaDNS --draft=false
