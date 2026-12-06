@@ -56,8 +56,59 @@ Root: HKCU; Subkey: "Software\Classes\AppUserModelId\LunaDNS.App"; Flags: uninsd
 ; postinstall mặc định chạy bằng token thường của người dùng gốc; exe requireAdministrator thì CreateProcess
 ; báo lỗi 740. runascurrentuser kế thừa quyền admin của Setup (không hỏi UAC lần hai).
 Filename: "{app}\LunaDNS.exe"; Description: "{cm:LaunchApp}"; Flags: postinstall nowait skipifsilent runascurrentuser
+; Spec 0.15.0: cập nhật từ app (/UPDATEPID) chạy im lặng, nên mục trên (skipifsilent) bị bỏ qua; mở lại app ở đây.
+; postinstall (không skipifsilent) để chạy SAU CurStepChanged(ssPostInstall) tức sau --install-system; mục [Run]
+; không postinstall chạy TRƯỚC ssPostInstall.
+Filename: "{app}\LunaDNS.exe"; Description: "{cm:LaunchApp}"; Flags: postinstall nowait runascurrentuser; Check: IsUpdate
 
 [Code]
+const
+  SYNCHRONIZE = $00100000;
+  WAIT_TIMEOUT = $00000102;
+  UpdateWaitMs = 60000;
+
+function OpenProcess(dwDesiredAccess: Cardinal; bInheritHandle: BOOL; dwProcessId: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ Spec 0.15.0: app chạy Setup với /UPDATEPID=<pid> ngay trước khi thoát. }
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATEPID|}') <> '';
+end;
+
+{ Chờ app thoát hẳn (mutex nhả, LunaDNS.exe hết bị khoá). Inno gọi InitializeSetup TRƯỚC khi kiểm AppMutex
+  (Setup.MainFunc.pas), nên khi tới đó mutex đã nhả. Quá 60 giây thì dừng, không đụng bản đang chạy. }
+function InitializeSetup(): Boolean;
+var
+  Pid: Integer;
+  H: THandle;
+begin
+  Result := True;
+  if not IsUpdate() then Exit;
+  Pid := StrToIntDef(ExpandConstant('{param:UPDATEPID|0}'), 0);
+  if Pid <= 0 then
+  begin
+    Log('UPDATEPID không hợp lệ.');
+    Result := False;
+    Exit;
+  end;
+  H := OpenProcess(SYNCHRONIZE, False, Pid);
+  if H = 0 then Exit; { đã thoát }
+  try
+    if WaitForSingleObject(H, UpdateWaitMs) = WAIT_TIMEOUT then
+    begin
+      Log('LunaDNS chưa thoát sau 60 giây, dừng cập nhật.');
+      Result := False;
+    end;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
 function RunLuna(const Exe, Args: String): Integer;
 var
   Code: Integer;
