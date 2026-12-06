@@ -39,4 +39,11 @@ internal static partial class PlatformInfo
 
     public static partial IHostsOverrideReader CreateHostsOverrideReader() =>
         new HostsOverrideReader(new HostsFileStore(HostsFileStore.DefaultPath()).Read, NullLogger.Instance);
+
+    public static partial Updates.UpdateFolder CreateUpdateFolder(AppPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        // Chỉ SYSTEM/Administrators ghi được: Setup chạy quyền admin từ thư mục này (spec 0.15.0).
+        return new Updates.UpdateFolder(Path.Combine(paths.DataDirectory, "updates"), p => new DirectoryInfo(p).Create(DataDirectoryAcl.Build()));
+    }
 }

@@ -37,4 +37,7 @@ internal static partial class PlatformInfo
 
     /// <summary>Đọc dòng hosts lạ cho K5 (chỉ đọc).</summary>
     public static partial IHostsOverrideReader CreateHostsOverrideReader();
+
+    /// <summary>Thư mục {DataDirectory}/updates cho bản cài tải về; Windows tạo với ACL chỉ admin ghi.</summary>
+    public static partial Updates.UpdateFolder CreateUpdateFolder(AppPaths paths);
 }

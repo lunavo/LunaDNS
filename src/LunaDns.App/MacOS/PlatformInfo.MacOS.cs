@@ -42,4 +42,10 @@ internal static partial class PlatformInfo
 
     public static partial IHostsOverrideReader CreateHostsOverrideReader() =>
         new HostsOverrideReader(new UnixHostsFileStore().Read, NullLogger.Instance);
+
+    public static partial Updates.UpdateFolder CreateUpdateFolder(AppPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return new Updates.UpdateFolder(Path.Combine(paths.DataDirectory, "updates"), p => Directory.CreateDirectory(p));
+    }
 }
