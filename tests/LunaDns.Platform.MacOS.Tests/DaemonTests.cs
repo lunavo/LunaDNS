@@ -248,6 +248,19 @@ public sealed class DaemonCommandsTests : IAsyncLifetime
         _commands.HandleAsync(new DaemonRequest(command, feature, allow), CancellationToken.None);
 
     [Fact]
+    public async Task Status_carries_no_proxy_rejections_by_default_and_omits_them_from_old_json()
+    {
+        var status = (await Send(DaemonProtocol.Status)).Status!;
+
+        Assert.Equal(0, status.ProxyRejections);
+        Assert.Null(status.ProxyLastRejection);
+        var old = System.Text.Json.JsonSerializer.Deserialize<DaemonStatus>(
+            "{\"DnsRouting\":false,\"SniProxy\":true,\"ProxyPort\":18080,\"ProxyConnections\":1,\"JournalEntries\":0}")!;
+        Assert.Equal(0, old.ProxyRejections);
+        Assert.Null(old.ProxyLastRejection);
+    }
+
+    [Fact]
     public async Task Status_has_no_stop_until_the_watchdog_stops_a_feature()
     {
         var before = await Send(DaemonProtocol.Status);

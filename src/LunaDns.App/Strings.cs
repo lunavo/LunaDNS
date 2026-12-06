@@ -47,6 +47,7 @@ internal static class Strings
     public static string AllOk => Get(nameof(AllOk));
     public static string NetworkDownLine => Get(nameof(NetworkDownLine));
     public static string DnsSkippedWarningFormat => Get(nameof(DnsSkippedWarningFormat));
+    public static string ProxyOverloadWarning => Get(nameof(ProxyOverloadWarning));
     public static string UnreachableHint => Get(nameof(UnreachableHint));
     public static string ApplyRecommendedButton => Get(nameof(ApplyRecommendedButton));
     public static string TuneButton => Get(nameof(TuneButton));

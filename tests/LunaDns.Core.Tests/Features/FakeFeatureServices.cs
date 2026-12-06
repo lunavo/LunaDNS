@@ -1,5 +1,6 @@
 using LunaDns.Core.Dns;
 using LunaDns.Core.Features;
+using LunaDns.Core.Proxy;
 
 namespace LunaDns.Core.Tests.Features;
 
@@ -48,6 +49,8 @@ internal sealed class FakeRunningProxy(int port) : FakeRunningService, IRunningP
     public int Port { get; } = port;
 
     public int ActiveConnections { get; set; }
+
+    public ProxyRejections Rejections { get; set; } = ProxyRejections.None;
 }
 
 internal sealed class FakeFeatureServices : IFeatureServices
