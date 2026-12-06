@@ -111,6 +111,11 @@ internal static class Strings
     public static string ZoneStatus => Get(nameof(ZoneStatus));
     public static string ZoneUpdate => Get(nameof(ZoneUpdate));
     public static string ZoneCleanup => Get(nameof(ZoneCleanup));
+    public static string ZoneAutomatic => Get(nameof(ZoneAutomatic));
+    public static string ZoneDiagnostics => Get(nameof(ZoneDiagnostics));
+    public static string SettingsTitle => Get(nameof(SettingsTitle));
+    public static string BackButton => Get(nameof(BackButton));
+    public static string DiagnosticsReportButton => Get(nameof(DiagnosticsReportButton));
     public static string VersionFormat => Get(nameof(VersionFormat));
     public static string UninstallHint => Get(nameof(UninstallHint));
     public static string UninstallConfirmTitle => Get(nameof(UninstallConfirmTitle));

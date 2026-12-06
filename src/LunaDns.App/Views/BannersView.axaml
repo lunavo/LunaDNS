@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:LunaDns.App"
+             xmlns:vm="using:LunaDns.App.ViewModels"
+             xmlns:v="using:LunaDns.App.Views"
+             x:Class="LunaDns.App.Views.BannersView"
+             x:ClassModifier="internal"
+             x:DataType="vm:MainViewModel">
+  <!-- Banner dùng chung cho Màn chính và trang Cài đặt (L1): kết quả Kiểm tra cập nhật, Chẩn đoán… hiện ở trang đang mở.
+       Mỗi banner tự cách 16 phía trên; trang đặt view này với lề trên -16 để không thừa khoảng trống khi không có banner. -->
+  <StackPanel>
+    <!-- macOS: dịch vụ nền chưa cài / không trả lời / bản cũ / tài khoản khác đang dùng (không có nút, B4) -->
+    <Border Margin="0,16,0,0" Classes="banner warning" IsVisible="{Binding ShowServiceSetup}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding ServiceSetupText}" TextWrapping="Wrap" />
+        <Button Classes="accent" Command="{Binding InstallServiceCommand}" HorizontalAlignment="Left"
+                IsVisible="{Binding ShowInstallServiceButton}">
+          <TextBlock Text="{Binding InstallServiceText}" />
+        </Button>
+      </StackPanel>
+    </Border>
+
+    <!-- U1 (spec 2026-11-22): tính năng lần trước để bật mà đang tắt, kèm nút Bật lại -->
+    <Border Margin="0,16,0,0" Classes="banner warning" IsVisible="{Binding ShowResumeBanner}">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding ResumeNoticeText}" TextWrapping="Wrap" />
+          <Button Classes="accent" Command="{Binding ResumeCommand}" HorizontalAlignment="Left">
+            <TextBlock Text="{x:Static app:Strings.ResumeButton}" />
+          </Button>
+        </StackPanel>
+        <Button Grid.Column="1" Margin="8,0,0,0" Padding="4" VerticalAlignment="Top" Background="Transparent"
+                Command="{Binding DismissResumeCommand}"
+                ToolTip.Tip="{x:Static app:Strings.DismissMessage}"
+                AutomationProperties.Name="{x:Static app:Strings.DismissMessage}">
+          <PathIcon Data="{DynamicResource Icon.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Hồ sơ theo mạng (spec 2026-11-28): mạng mới mà Kiểm tra ngầm thấy Steam bị chặn -->
+    <Border Margin="0,16,0,0" Classes="banner warning" IsVisible="{Binding ShowNetworkBlockedBanner}">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{x:Static app:Strings.NetworkBlockedBanner}" TextWrapping="Wrap" />
+          <Button Classes="accent" Command="{Binding TuneCommand}" HorizontalAlignment="Left">
+            <TextBlock Text="{x:Static app:Strings.TuneButton}" />
+          </Button>
+        </StackPanel>
+        <Button Grid.Column="1" Margin="8,0,0,0" Padding="4" VerticalAlignment="Top" Background="Transparent"
+                Command="{Binding DismissNetworkBlockedCommand}"
+                ToolTip.Tip="{x:Static app:Strings.DismissMessage}"
+                AutomationProperties.Name="{x:Static app:Strings.DismissMessage}">
+          <PathIcon Data="{DynamicResource Icon.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Thanh thông báo theo mức, ngay dưới header (U7) -->
+    <Border Margin="0,16,0,0" Classes="banner" IsVisible="{Binding ShowMessageBanner}"
+            Classes.good="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsGood}}"
+            Classes.warning="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsWarning}}"
+            Classes.error="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsError}}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <PathIcon Classes="tone" VerticalAlignment="Top" Margin="0,2,8,0"
+                  Classes.info="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsInfo}}"
+                  Classes.good="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsGood}}"
+                  Classes.warning="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsWarning}}"
+                  Classes.error="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsError}}" />
+        <StackPanel Grid.Column="1" Spacing="6">
+          <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          <Button Content="{x:Static app:Strings.RevealReport}" Command="{Binding RevealReportCommand}"
+                  IsVisible="{Binding CanRevealReport}" HorizontalAlignment="Left" />
+        </StackPanel>
+        <Button Grid.Column="2" Margin="8,0,0,0" Padding="4" VerticalAlignment="Top" Background="Transparent"
+                Command="{Binding DismissMessageCommand}"
+                ToolTip.Tip="{x:Static app:Strings.DismissMessage}"
+                AutomationProperties.Name="{x:Static app:Strings.DismissMessage}">
+          <PathIcon Data="{DynamicResource Icon.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Có bản mới: tự kiểm khi mở app hoặc nút Kiểm tra cập nhật (spec 2026-11-15) -->
+    <Border Margin="0,16,0,0" Classes="banner" IsVisible="{Binding ShowUpdateBanner}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
+        <PathIcon Classes="tone info" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <TextBlock Grid.Column="1" Text="{Binding UpdateBanner.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Classes="accent" Margin="8,0,0,0" VerticalAlignment="Center"
+                Command="{Binding UpdateBanner.OpenCommand}">
+          <TextBlock Text="{x:Static app:Strings.UpdateDownloadButton}" />
+        </Button>
+        <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0">
+          <Button Margin="0,0,8,0" Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.ReleaseNotesCommand}"
+                  Content="{x:Static app:Strings.UpdateReleaseNotesButton}" />
+          <Button Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.SkipCommand}"
+                  Content="{x:Static app:Strings.UpdateSkipButton}" />
+        </WrapPanel>
+        <Button Grid.Column="3" Margin="8,0,0,0" Padding="4" VerticalAlignment="Center" Background="Transparent"
+                Command="{Binding UpdateBanner.DismissCommand}"
+                ToolTip.Tip="{x:Static app:Strings.UpdateDismissTooltip}"
+                AutomationProperties.Name="{x:Static app:Strings.UpdateDismissTooltip}">
+          <PathIcon Data="{DynamicResource Icon.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- K3 (spec 2026-12-05): mỗi lúc một banner, phần còn lại gộp ở đây; bấm một dòng để đưa nó lên khe hiển thị -->
+    <StackPanel Margin="0,16,0,0" Spacing="6" IsVisible="{Binding HasOverflow}">
+      <Button Classes="link" Padding="6,2" Background="Transparent" HorizontalAlignment="Left"
+              Command="{Binding ToggleOverflowCommand}" Content="{Binding OverflowText}" />
+      <ItemsControl ItemsSource="{Binding OverflowItems}" IsVisible="{Binding IsOverflowOpen}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Command="{Binding ShowCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,4">
+              <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

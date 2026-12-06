@@ -38,6 +38,9 @@
   <!-- MainWindowLayoutTests đọc axaml như XML (spec D5) -->
   <ItemGroup>
     <None Include="..\..\src\LunaDns.App\Views\MainWindow.axaml" Link="Layout\MainWindow.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\LunaDns.App\Views\HomeView.axaml" Link="Layout\HomeView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\LunaDns.App\Views\SettingsView.axaml" Link="Layout\SettingsView.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\LunaDns.App\Views\BannersView.axaml" Link="Layout\BannersView.axaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
