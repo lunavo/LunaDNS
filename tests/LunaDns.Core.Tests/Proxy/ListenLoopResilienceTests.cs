@@ -114,6 +114,34 @@ public sealed class ListenLoopResilienceTests
         }
     }
 
+    [Fact]
+    public async Task Busy_rejections_are_counted_and_age_out()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero));
+        await using var proxy = SplitProxy.Start(
+            new SplitProxyOptions { Domains = DomainCatalog.All, FirstPort = 0, LastPort = 0, Clock = time }, new FakeConnector());
+        var idle = new List<NetworkStream>();
+        try
+        {
+            for (var i = 0; i < 256; i++) idle.Add(await ProxyTestClient.ConnectAsync(proxy.Port));
+            await ProxyTestClient.WaitUntilAsync(() => proxy.ActiveConnections == 256);
+            Assert.Equal(0, proxy.Rejections.InLastMinute);
+
+            await ProxyTestClient.RequestAsync(proxy.Port, "GET /proxy.pac HTTP/1.1\r\nHost: x\r\n\r\n");
+            await ProxyTestClient.RequestAsync(proxy.Port, "GET /proxy.pac HTTP/1.1\r\nHost: x\r\n\r\n");
+
+            Assert.Equal(2, proxy.Rejections.InLastMinute);
+            Assert.Equal(time.GetUtcNow(), proxy.Rejections.Last);
+            time.Advance(TimeSpan.FromSeconds(61));
+            Assert.Equal(0, proxy.Rejections.InLastMinute);
+            Assert.NotNull(proxy.Rejections.Last);
+        }
+        finally
+        {
+            foreach (var stream in idle) await stream.DisposeAsync();
+        }
+    }
+
     [Theory]
     [InlineData(true, "phân giải")]
     [InlineData(false, "TCP")]

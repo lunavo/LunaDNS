@@ -19,6 +19,7 @@
   <data name="AllOk" xml:space="preserve"><value>Không thấy bị chặn. Không cần bật gì.</value></data>
   <data name="NetworkDownLine" xml:space="preserve"><value>Mạng chưa thông (cần đăng nhập Wi-Fi?)</value></data>
   <data name="DnsSkippedWarningFormat" xml:space="preserve"><value>Bỏ qua {0} tên miền vì đã có luật DNS của phần mềm khác: {1}</value></data>
+  <data name="ProxyOverloadWarning" xml:space="preserve"><value>Proxy SNI đang quá tải: một số kết nối đã đi thẳng, không qua LunaDNS (PAC có DIRECT dự phòng).</value></data>
   <data name="UnreachableHint" xml:space="preserve"><value>Một số máy chủ không vào được kể cả khi né chặn. Có thể mạng đang lỗi hoặc máy chủ đang bảo trì.</value></data>
   <data name="ApplyRecommendedButton" xml:space="preserve"><value>Áp dụng đề xuất</value></data>
   <data name="TuneButton" xml:space="preserve"><value>Tìm cấu hình hợp mạng</value></data>
@@ -336,4 +337,5 @@
   <data name="ZoneAutomatic" xml:space="preserve"><value>Tự động</value></data>
   <data name="ZoneDiagnostics" xml:space="preserve"><value>Chẩn đoán</value></data>
   <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
+  <data name="OpenFromTrayHint" xml:space="preserve"><value>Mở LunaDNS từ khay.</value></data>
 </root>

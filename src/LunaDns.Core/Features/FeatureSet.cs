@@ -64,7 +64,8 @@ public sealed partial class FeatureSet : IAsyncDisposable
         var proxy = _running.TryGetValue(Feature.SniProxy, out var running) ? running.Service as IRunningProxy : null;
         var doh = _running.TryGetValue(Feature.DnsRouting, out var dns) ? dns.Service.Doh : null;
         var skipped = dns is { SkippedDnsNamespaces.Count: > 0 } ? dns.SkippedDnsNamespaces : null;
-        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh, skipped);
+        return new FeatureStatus(IsEnabled(Feature.DnsRouting), proxy is not null, IsEnabled(Feature.PubgMode), proxy?.Port, proxy?.ActiveConnections ?? 0, doh, skipped,
+            proxy?.Rejections.InLastMinute ?? 0, proxy?.Rejections.Last);
     }
 
     public async Task<FeatureResult> EnableAsync(Feature feature, bool allowProxyOverride = false, CancellationToken cancellationToken = default)

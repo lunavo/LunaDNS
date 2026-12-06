@@ -147,9 +147,11 @@ public sealed record DaemonTuning(DohProvider Doh, SplitMode SplitMode, bool Spl
 /// giao diện cũ bỏ qua.
 /// Stopped (F5): lần watchdog dừng tính năng gần nhất kể từ khi daemon khởi động; null (không gửi) khi chưa dừng lần nào.
 /// Daemon cũ không gửi, giao diện cũ bỏ qua.
+/// ProxyRejections/ProxyLastRejection (L4): kết nối bị proxy từ chối 503 vì hết slot trong 60 s gần nhất và mốc lần cuối; daemon cũ không gửi (0/null).
 /// </remarks>
 public sealed record DaemonStatus(bool DnsRouting, bool SniProxy, int? ProxyPort, int ProxyConnections, int JournalEntries,
-    string? DohServer = null, bool? DohFallback = null, DaemonStopped? Stopped = null);
+    string? DohServer = null, bool? DohFallback = null, DaemonStopped? Stopped = null,
+    int ProxyRejections = 0, DateTimeOffset? ProxyLastRejection = null);
 
 /// <summary>Watchdog đã dừng <see cref="Feature"/> (khoá FeatureKeys). Seq tăng từ 1, chỉ trong bộ nhớ của daemon (F5).</summary>
 public sealed record DaemonStopped(long Seq, string Feature, bool ChangesLeftBehind);

@@ -47,6 +47,7 @@ internal static class Strings
     public static string AllOk => Get(nameof(AllOk));
     public static string NetworkDownLine => Get(nameof(NetworkDownLine));
     public static string DnsSkippedWarningFormat => Get(nameof(DnsSkippedWarningFormat));
+    public static string ProxyOverloadWarning => Get(nameof(ProxyOverloadWarning));
     public static string UnreachableHint => Get(nameof(UnreachableHint));
     public static string ApplyRecommendedButton => Get(nameof(ApplyRecommendedButton));
     public static string TuneButton => Get(nameof(TuneButton));
@@ -306,6 +307,7 @@ internal static class Strings
     public static string StillStuckDiagnostics => Get(nameof(StillStuckDiagnostics));
     public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
     public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
+    public static string OpenFromTrayHint => Get(nameof(OpenFromTrayHint));
 
     /// <summary>Hậu tố khoá cho câu riêng của macOS (vd. "RestoreFailed_Mac"): có thì dùng thay câu chung.</summary>
     public const string MacSuffix = "_Mac";

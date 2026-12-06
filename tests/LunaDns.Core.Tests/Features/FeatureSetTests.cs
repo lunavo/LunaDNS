@@ -300,6 +300,21 @@ public sealed class FeatureSetTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Status_reports_proxy_rejections()
+    {
+        await _features.EnableAsync(Feature.SniProxy);
+        Assert.Equal(0, _features.GetStatus().ProxyRejectionsLastMinute);
+        Assert.Null(_features.GetStatus().ProxyLastRejection);
+        var when = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        ((FakeRunningProxy)_services.Latest(Feature.SniProxy)).Rejections = new ProxyRejections(5, when);
+
+        var status = _features.GetStatus();
+
+        Assert.Equal(5, status.ProxyRejectionsLastMinute);
+        Assert.Equal(when, status.ProxyLastRejection);
+    }
+
+    [Fact]
     public async Task Status_reports_doh_server_of_the_dns_stub()
     {
         await _features.EnableAsync(Feature.DnsRouting);
