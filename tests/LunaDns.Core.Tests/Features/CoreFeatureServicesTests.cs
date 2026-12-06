@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Features;
+using LunaDns.Core.Proxy;
 using LunaDns.Core.Tests.Dns;
 
 namespace LunaDns.Core.Tests.Features;
@@ -23,6 +24,30 @@ public sealed class CoreFeatureServicesTests
         return port;
     }
 
+    /// <summary>
+    /// <see cref="FreePort"/> rồi mở dịch vụ trên cổng đó có race: giữa lúc nhả và lúc bind, test chạy song song (UDP/TCP cổng 0)
+    /// có thể lấy đúng số đó — Windows báo AccessDenied khi socket kia giữ độc quyền, và stub còn cần cả UDP lẫn TCP cùng số.
+    /// Thử lại với cổng mới khi cổng bị chiếm.
+    /// </summary>
+    private static (T Service, int Port) StartOnFreePort<T>(Func<int, T> start)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var port = FreePort();
+            try
+            {
+                return (start(port), port);
+            }
+            catch (Exception ex) when (attempt < 10 && IsPortTaken(ex))
+            {
+            }
+        }
+    }
+
+    private static bool IsPortTaken(Exception ex) =>
+        ex is DnsStubException { Error: DnsStubError.PortInUse or DnsStubError.AccessDenied }
+            or SplitProxyException { Error: ProxyStartError.PortInUse or ProxyStartError.AccessDenied };
+
     [Fact]
     public async Task Dns_stub_runs_until_disposed()
     {
@@ -37,9 +62,8 @@ public sealed class CoreFeatureServicesTests
     [Fact]
     public async Task Sni_proxy_on_fixed_port_uses_exactly_that_port()
     {
-        var port = FreePort();
-
-        await using var proxy = Create().StartSniProxy(FeatureDomains.Routed(new DomainSelection()), port, FeatureTuning.Default);
+        var (proxy, port) = StartOnFreePort(p => Create().StartSniProxy(FeatureDomains.Routed(new DomainSelection()), p, FeatureTuning.Default));
+        await using var _ = proxy;
 
         Assert.Equal(port, proxy.Port);
         Assert.Equal(new Uri($"http://127.0.0.1:{port}/proxy.pac"), proxy.PacUrl);
@@ -67,21 +91,23 @@ public sealed class CoreFeatureServicesTests
     [Fact]
     public async Task Dns_stub_swaps_doh_live_on_same_port_and_retires_old_client()
     {
-        var port = FreePort();
         var servers = DohServer.Defaults;
         var created = new List<(DohClient Client, FakeHttpHandler Handler)>();
-        var services = new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, port),
-            dohFactory: s =>
-            {
-                var handler = new FakeHttpHandler((request, _) =>
+        var (stub, port) = StartOnFreePort(p =>
+        {
+            created.Clear(); // lần bind hỏng trước đã tạo DohClient
+            return new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, p),
+                dohFactory: s =>
                 {
-                    return Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300)));
-                });
-                var client = new DohClient(handler, s);
-                created.Add((client, handler));
-                return client;
-            });
-        var stub = services.StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+                    var handler = new FakeHttpHandler((request, _) =>
+                    {
+                        return Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300)));
+                    });
+                    var client = new DohClient(handler, s);
+                    created.Add((client, handler));
+                    return client;
+                }).StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+        });
         try
         {
             await AskAsync(port);
@@ -107,18 +133,20 @@ public sealed class CoreFeatureServicesTests
     [Fact]
     public async Task Dns_stub_keeps_doh_client_and_cache_when_only_tuning_changes()
     {
-        var port = FreePort();
         IReadOnlyList<DohServer> servers = [DohServer.Cloudflare, DohServer.Google];
         var created = new List<FakeHttpHandler>();
-        var services = new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, port),
-            dohFactory: s =>
-            {
-                var handler = new FakeHttpHandler((_, _) =>
-                    Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300))));
-                created.Add(handler);
-                return new DohClient(handler, s);
-            });
-        var stub = services.StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+        var (stub, port) = StartOnFreePort(p =>
+        {
+            created.Clear(); // lần bind hỏng trước đã tạo DohClient
+            return new CoreFeatureServices(() => servers, dnsEndPoint: new IPEndPoint(IPAddress.Loopback, p),
+                dohFactory: s =>
+                {
+                    var handler = new FakeHttpHandler((_, _) =>
+                        Task.FromResult(FakeHttpHandler.DnsMessage(TestDnsMessage.Response("store.steampowered.com", 0, 300))));
+                    created.Add(handler);
+                    return new DohClient(handler, s);
+                }).StartDnsStub(FeatureDomains.Routed(new DomainSelection()));
+        });
         try
         {
             await AskAsync(port);
@@ -145,8 +173,8 @@ public sealed class CoreFeatureServicesTests
     [Fact]
     public async Task Sni_proxy_applies_tuning_live_on_same_port()
     {
-        var port = FreePort();
-        await using var proxy = Create().StartSniProxy(FeatureDomains.Routed(new DomainSelection()), port, FeatureTuning.Default);
+        var (proxy, port) = StartOnFreePort(p => Create().StartSniProxy(FeatureDomains.Routed(new DomainSelection()), p, FeatureTuning.Default));
+        await using var _ = proxy;
 
         Assert.True(proxy.TryApplyTuning(new FeatureTuning(new LunaDns.Core.Tls.HelloSplit(LunaDns.Core.Tls.SplitMode.MidSni), TimeSpan.FromMilliseconds(3))));
 
