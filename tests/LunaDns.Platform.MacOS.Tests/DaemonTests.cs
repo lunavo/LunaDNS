@@ -252,11 +252,12 @@ public sealed class DaemonCommandsTests : IAsyncLifetime
     {
         var status = (await Send(DaemonProtocol.Status)).Status!;
 
-        Assert.Equal(0, status.ProxyRejections);
+        Assert.Null(status.ProxyRejections);
         Assert.Null(status.ProxyLastRejection);
+        Assert.DoesNotContain("proxyRejections", System.Text.Json.JsonSerializer.Serialize(status, DaemonProtocol.Json), StringComparison.Ordinal);
         var old = System.Text.Json.JsonSerializer.Deserialize<DaemonStatus>(
             "{\"DnsRouting\":false,\"SniProxy\":true,\"ProxyPort\":18080,\"ProxyConnections\":1,\"JournalEntries\":0}")!;
-        Assert.Equal(0, old.ProxyRejections);
+        Assert.Null(old.ProxyRejections);
         Assert.Null(old.ProxyLastRejection);
     }
 

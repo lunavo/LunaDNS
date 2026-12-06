@@ -299,7 +299,7 @@ internal sealed partial class DaemonFeatureController : IFeatureController
             _snapshot = new Snapshot(ControllerAvailability.DaemonRunning,
                 new FeatureStatus(s.DnsRouting, s.SniProxy, PubgMode: false, s.ProxyPort, s.ProxyConnections,
                     s.DohServer is { } doh ? new DohActivity(doh, s.DohFallback == true) : null,
-                    ProxyRejectionsLastMinute: s.ProxyRejections, ProxyLastRejection: s.ProxyLastRejection),
+                    ProxyRejectionsLastMinute: s.ProxyRejections ?? 0, ProxyLastRejection: s.ProxyLastRejection),
                 s.JournalEntries, response.Version ?? _snapshot.Version, response.Resume?.ToState());
             NoteStopped(s.Stopped);
         }
