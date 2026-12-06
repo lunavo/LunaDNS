@@ -4,7 +4,7 @@
 
 ## Kiểm tra
 
-Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầu khu là thẻ **Kết luận**: một câu về Steam và một nút chính. Thẻ này thay cho viên trạng thái ở đầu cửa sổ; biểu tượng khay vẫn theo số công tắc đang bật như trước. Nút **…** (*Thêm thao tác*) ở góc thẻ có: **Kiểm tra lại**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán** (ghi báo cáo ra Desktop, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)) và **Mở thư mục log**. Ngay dưới khu là mục [Nâng cao](05-nang-cao.md).
+Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầu khu là thẻ **Kết luận**: một câu về Steam và một nút chính. Thẻ này thay cho viên trạng thái ở đầu cửa sổ; biểu tượng khay vẫn theo số công tắc đang bật như trước. Nút **…** (*Thêm thao tác*) ở góc thẻ có: **Kiểm tra lại**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán** (ghi báo cáo ra Desktop, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)) và **Mở thư mục log**. Mục [Nâng cao](05-nang-cao.md) nằm ở trang **Cài đặt** (bánh răng ở đầu cửa sổ).
 
 Nút **Kiểm tra** (cũng tự chạy khi mở app) thử các host mẫu bằng đường mạng **gốc**, không qua LunaDNS:
 
@@ -26,7 +26,7 @@ Nút **Kiểm tra** (cũng tự chạy khi mở app) thử các host mẫu bằn
 | Cần xử lý: *tính năng* lỗi | Một tính năng bị lỗi | Bật lại (bật bị lỗi) hoặc Thử lại (tắt bị lỗi: tắt lại) |
 | Không vào được Steam từ mạng này, kể cả khi né chặn | Không còn gì để bật; có thể mạng lỗi hoặc máy chủ bảo trì | Vẫn không vào được? |
 
-Lý do "còn kẹt": *DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)*, *không nối được Steam qua Proxy SNI*, *Proxy SNI đang quá tải*, hoặc *mạng lọc SNI, cần bật thêm Proxy SNI* (chỉ bật Định tuyến DNS mà bắt tay TLS thường bị cắt; nút chính khi đó là **Bật Proxy SNI**).
+Lý do "còn kẹt": *DNS chưa đi qua LunaDNS (VPN, Tailscale hoặc file hosts đang đè)*, *không nối được Steam qua Proxy SNI*, *Proxy SNI đang quá tải* (xem [Cảnh báo Proxy SNI quá tải](03-ba-cong-tac.md#cảnh-báo-proxy-sni-quá-tải)), hoặc *mạng lọc SNI, cần bật thêm Proxy SNI* (chỉ bật Định tuyến DNS mà bắt tay TLS thường bị cắt; nút chính khi đó là **Bật Proxy SNI**).
 
 **Phép thử "đi qua LunaDNS".** Khi có công tắc đang bật, app thử thêm đường **qua LunaDNS** cho nhóm **Steam** (nhóm khác không có phép thử này): hỏi DNS của hệ thống (khi Định tuyến DNS bật), bắt tay TLS thường tới IP đó (khi Proxy SNI tắt) và bắt tay TLS qua proxy cục bộ (khi Proxy SNI bật). IP khác máy DoH (CDN xoay) hay máy DoH không trả lời thì không bị coi là "DNS chưa đi qua LunaDNS". Tối đa 8 giây. Phép thử chạy sau khi bật/tắt công tắc, Áp dụng đề xuất, Tìm cấu hình, đổi cách cắt gói/máy DoH, **đổi mạng** và mỗi lần bấm **Kiểm tra**; **không** chạy định kỳ, và lần mới huỷ lần cũ đang chạy. Thẻ chỉ nói "đã thử qua LunaDNS", không hứa Steam chắc chắn vào được: hãy mở Steam thật.
 
@@ -82,5 +82,5 @@ Nút **Tìm cấu hình hợp mạng** tự dò một cấu hình chạy đượ
 - Nếu còn bị chặn, thử tối đa 8 tổ hợp điểm cắt gói, tách record và độ trễ 0/10 ms, bắt đầu từ tổ hợp đang dùng. Dừng ở tổ hợp đầu tiên cho cả 4 host vào được.
 - Tìm được thì app **tự lưu** và bật Định tuyến DNS và/hoặc Proxy SNI nếu cần, không hỏi lại.
 - Bấm **Dừng** (hoặc đóng cửa sổ) trong lúc dò thì không đổi gì. Cả lượt dò tối đa 60 giây.
-- Trên Windows, kết quả hiện ở mục **Nâng cao** và vẫn sửa tay được.
+- Trên Windows, kết quả hiện ở mục **Nâng cao** (trang **Cài đặt**) và vẫn sửa tay được.
 - Trong lúc dò, các nút Kiểm tra, Áp dụng đề xuất và Đo bị khoá.

@@ -2,7 +2,7 @@
 
 <sub>[English](en/05-advanced.md)</sub>
 
-Mục **Nâng cao** nằm cuối khu **Kiểm tra**, ngay dưới thẻ kết quả kiểm. Mở rộng mục này. Khi tính năng đang chạy, thay đổi **được áp ngay, không cần tắt/bật lại công tắc**: app gộp các chỉnh trong khoảng 0,8 giây rồi áp một lần. Kết nối đang mở giữ nguyên, kết nối mới dùng cài đặt mới; đổi máy chủ DoH thì bộ nhớ đệm DNS được xoá và truy vấn kế tiếp đi tới máy mới. Công tắc đang tắt thì lựa chọn chỉ được lưu. Có trên Windows và macOS (macOS: ô **Tự nhập** của máy chủ DoH chưa có). Lựa chọn lưu ở `%ProgramData%\LunaDNS\settings.json` (macOS: `/Library/Application Support/LunaDNS/settings.json`).
+Mục **Nâng cao** nằm ở đầu trang **Cài đặt** (bấm bánh răng ở đầu cửa sổ). Mở rộng mục này. Khi tính năng đang chạy, thay đổi **được áp ngay, không cần tắt/bật lại công tắc**: app gộp các chỉnh trong khoảng 0,8 giây rồi áp một lần. Kết nối đang mở giữ nguyên, kết nối mới dùng cài đặt mới; đổi máy chủ DoH thì bộ nhớ đệm DNS được xoá và truy vấn kế tiếp đi tới máy mới. Công tắc đang tắt thì lựa chọn chỉ được lưu. Có trên Windows và macOS (macOS: ô **Tự nhập** của máy chủ DoH chưa có). Lựa chọn lưu ở `%ProgramData%\LunaDNS\settings.json` (macOS: `/Library/Application Support/LunaDNS/settings.json`).
 
 | Tuỳ chọn | Giá trị | Ghi chú |
 |---|---|---|
@@ -11,6 +11,6 @@ Mục **Nâng cao** nằm cuối khu **Kiểm tra**, ngay dưới thẻ kết qu
 | **Độ trễ giữa hai phần (ms, 0–20)** | số nguyên | Chờ giữa hai nửa gói đã cắt. Mặc định 0. Giá trị ngoài khoảng bị kẹp về 0–20. |
 | **Máy chủ DoH** | *Cloudflare* (mặc định) / *Google* / *Quad9* / *AdGuard* / *Tự nhập* | Máy được chọn hỏi trước, hai máy dựng sẵn khác làm dự phòng. Bấm **Đo** để đo độ trễ trên mạng của bạn và tự chọn máy nhanh nhất. *Tự nhập*: dán URL `https://…`, bấm **Lưu**; app tìm IP của máy đó qua DoH dựng sẵn (không qua DNS của nhà mạng). Nếu không tìm được, điền IP vào ô "IP (tuỳ chọn)". |
 
-**Kiểm tra cập nhật** và **Gỡ khỏi máy** không thuộc mục này: chúng ở khu **Cập nhật** và **Gỡ & dọn** (xem [Bốn khu của cửa sổ](03-ba-cong-tac.md#bốn-khu-của-cửa-sổ), [Nâng cấp](01-cai-dat.md#nâng-cấp), [Gỡ và dọn](07-go-va-don-dep.md)).
+**Kiểm tra cập nhật** và **Gỡ khỏi máy** không thuộc mục này: chúng ở mục **Cập nhật** và **Gỡ & dọn** cũng trong trang **Cài đặt** (xem [Màn chính và trang Cài đặt](03-ba-cong-tac.md#màn-chính-và-trang-cài-đặt), [Nâng cấp](01-cai-dat.md#nâng-cấp), [Gỡ và dọn](07-go-va-don-dep.md)).
 
 Muốn đặt lại mặc định: thoát app (tắt hết) rồi xoá `settings.json`. File hỏng được tự đổi tên `settings.json.corrupt-<thời gian>` và app dùng mặc định.
