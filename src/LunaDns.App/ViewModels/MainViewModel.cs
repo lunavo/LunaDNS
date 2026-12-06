@@ -1579,14 +1579,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         try
         {
-            var before = _services.Settings;
-            _services.Settings = change(before);
-            if (TuningSignature(before) != TuningSignature(_services.Settings))
+            var (before, after) = _services.UpdateSettings(change);
+            if (TuningSignature(before) != TuningSignature(after))
             {
                 _tuningCoalescer.Request();
-                _profiles?.OnManualTuningChanged(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
+                _profiles?.OnManualTuningChanged(after.EffectiveDoh(), after.CurrentCandidate());
             }
-            if (ShouldRefreshCustomDohStatus(before, _services.Settings, _isSavingCustomDoh)) RefreshCustomDohStatus();
+            if (ShouldRefreshCustomDohStatus(before, after, _isSavingCustomDoh)) RefreshCustomDohStatus();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

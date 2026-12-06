@@ -22,6 +22,7 @@ internal sealed partial class AppServices : IAsyncDisposable
     private readonly ProbeRunner _probes;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
+    private readonly object _settingsLock = new();
     private volatile AppSettings _settings;
 
     public AppServices(AppPaths paths, Func<AppServices, IFeatureController> features, ILoggerFactory loggerFactory, TimeProvider? time = null)
@@ -43,7 +44,8 @@ internal sealed partial class AppServices : IAsyncDisposable
 
     /// <summary>Bản tại chỗ (Windows, và test): FeatureSet đọc settings hiện tại của chính AppServices này.</summary>
     public AppServices(AppPaths paths, INetworkConfigurator configurator, ILoggerFactory loggerFactory, TimeProvider? time = null)
-        : this(paths, s => new LocalFeatureController(paths, configurator, () => s.Settings, loggerFactory, time, v => s.Settings = v), loggerFactory, time)
+        : this(paths, s => new LocalFeatureController(paths, configurator, () => s.Settings, loggerFactory, time, change => s.UpdateSettings(change)),
+            loggerFactory, time)
     {
     }
 
@@ -65,8 +67,30 @@ internal sealed partial class AppServices : IAsyncDisposable
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            _settingsStore.Save(value);
-            _settings = value;
+            lock (_settingsLock)
+            {
+                _settingsStore.Save(value);
+                _settings = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Đọc-sửa-ghi settings.json trong một khoá: giao diện (luồng UI) và FeatureResumer/DomainListService (luồng nền) cùng sửa
+    /// các trường khác nhau, ghi đè cả bản sẽ làm mất thay đổi của bên kia (0.14.1). <paramref name="change"/> phải thuần, nhanh.
+    /// Ghi file lỗi thì ném IOException/UnauthorizedAccessException và Settings giữ nguyên.
+    /// </summary>
+    public (AppSettings Before, AppSettings After) UpdateSettings(Func<AppSettings, AppSettings> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        lock (_settingsLock)
+        {
+            var before = _settings;
+            var after = change(before);
+            ArgumentNullException.ThrowIfNull(after);
+            _settingsStore.Save(after);
+            _settings = after;
+            return (before, after);
         }
     }
 
@@ -216,18 +240,23 @@ internal sealed partial class AppServices : IAsyncDisposable
         {
             var remote = await Features.ApplyTuningAsync(doh, candidate).ConfigureAwait(false);
             if (!remote.Success) return remote;
-            var copy = Settings.WithTuning(doh, candidate);
-            if (!TrySaveSettings(copy, out _)) _settings = copy; // daemon đã áp và lưu; bản chép của app chỉ giữ trong bộ nhớ
+            if (!TryUpdateSettings(s => s.WithTuning(doh, candidate), out _, out _))
+            {
+                // daemon đã áp và lưu; bản chép của app chỉ giữ trong bộ nhớ
+                lock (_settingsLock) _settings = _settings.WithTuning(doh, candidate);
+            }
             return remote;
         }
-        var previous = Settings;
-        if (!TrySaveSettings(previous.WithTuning(doh, candidate), out var saveError))
+        if (!TryUpdateSettings(s => s.WithTuning(doh, candidate), out var previous, out var saveError))
             return new TuningApplyResult(false, saveError); // chưa đổi gì
         string? restoreError = null;
         var result = await Features.ApplyTuningAsync(doh, candidate, () =>
         {
             // Ghi file lỗi thì vẫn đặt bản cũ trong bộ nhớ để lần chạy lại đọc đúng cấu hình cũ.
-            if (!TrySaveSettings(previous, out restoreError)) _settings = previous;
+            if (!TryUpdateSettings(_ => previous, out _, out restoreError))
+            {
+                lock (_settingsLock) _settings = previous;
+            }
         }).ConfigureAwait(false);
         return result.Success || restoreError is null ? result : result with { Message = $"{result.Message} {restoreError}" };
     }
@@ -243,12 +272,16 @@ internal sealed partial class AppServices : IAsyncDisposable
         return Features.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate());
     }
 
-    /// <summary>Lưu settings.json; lỗi ghi file thì trả lời cho người dùng thay vì ném (Settings giữ nguyên).</summary>
-    private bool TrySaveSettings(AppSettings settings, out string? error)
+    /// <summary>
+    /// <see cref="UpdateSettings"/>; lỗi ghi file thì trả lời cho người dùng thay vì ném (Settings giữ nguyên).
+    /// <paramref name="before"/> là bản ngay trước khi sửa, kể cả khi ghi lỗi.
+    /// </summary>
+    private bool TryUpdateSettings(Func<AppSettings, AppSettings> change, out AppSettings before, out string? error)
     {
+        before = _settings;
         try
         {
-            Settings = settings;
+            before = UpdateSettings(change).Before;
             error = null;
             return true;
         }

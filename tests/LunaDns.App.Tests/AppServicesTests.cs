@@ -41,6 +41,39 @@ public sealed class AppServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_settings_updates_are_not_lost()
+    {
+        await using var services = new AppServices(_app.Paths, _app.Configurator, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { SplitDelayMs = 0 };
+        using var start = new ManualResetEventSlim();
+
+        var writers = Enumerable.Range(0, AppSettings.MaxSplitDelayMs).Select(_ => Task.Run(() =>
+        {
+            start.Wait();
+            services.UpdateSettings(s => s with { SplitDelayMs = s.SplitDelayMs + 1 });
+        })).ToArray();
+        start.Set();
+        await Task.WhenAll(writers);
+
+        Assert.Equal(AppSettings.MaxSplitDelayMs, services.Settings.SplitDelayMs);
+        Assert.Equal(AppSettings.MaxSplitDelayMs, new JsonFileSettingsStore(_app.Paths.SettingsFile).Load().SplitDelayMs);
+    }
+
+    [Fact]
+    public async Task Resumer_record_keeps_fields_changed_by_the_ui()
+    {
+        await using var services = new AppServices(_app.Paths, _app.Configurator, NullLoggerFactory.Instance);
+        var resumer = ((LocalFeatureController)services.Features).Resumer;
+
+        services.UpdateSettings(s => s with { SkippedUpdateVersion = "9.9.9" });
+        resumer.Record(Feature.DnsRouting, on: true);
+
+        var saved = new JsonFileSettingsStore(_app.Paths.SettingsFile).Load();
+        Assert.Equal("9.9.9", saved.SkippedUpdateVersion);
+        Assert.True(saved.Wanted!.DnsRouting);
+    }
+
+    [Fact]
     public async Task Apply_domains_saves_settings_when_local()
     {
         await using var services = new AppServices(_app.Paths, _app.Configurator, NullLoggerFactory.Instance);

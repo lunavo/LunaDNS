@@ -17,11 +17,14 @@ internal sealed partial class LocalFeatureController : IFeatureController
 {
     private readonly ILogger _logger;
     private readonly Func<AppSettings> _settings;
-    private readonly Action<AppSettings> _saveSettings;
+    private readonly Action<Func<AppSettings, AppSettings>> _updateSettings;
 
-    /// <param name="saveSettings">Lưu settings.json; gọi trong cổng của DomainListService, sau khi áp xong (áp trước, lưu sau).</param>
+    /// <param name="updateSettings">
+    /// Đọc-sửa-ghi settings.json trong khoá chung với giao diện (<see cref="AppServices.UpdateSettings"/>); gọi trong cổng của
+    /// DomainListService, sau khi áp xong (áp trước, lưu sau), và từ FeatureResumer.
+    /// </param>
     public LocalFeatureController(AppPaths paths, INetworkConfigurator configurator, Func<AppSettings> settings,
-        ILoggerFactory loggerFactory, TimeProvider? time = null, Action<AppSettings>? saveSettings = null)
+        ILoggerFactory loggerFactory, TimeProvider? time = null, Action<Func<AppSettings, AppSettings>>? updateSettings = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(configurator);
@@ -29,7 +32,7 @@ internal sealed partial class LocalFeatureController : IFeatureController
         ArgumentNullException.ThrowIfNull(loggerFactory);
         var clock = time ?? TimeProvider.System;
         _settings = settings;
-        _saveSettings = saveSettings ?? (_ => { });
+        _updateSettings = updateSettings ?? (_ => { });
         _logger = loggerFactory.CreateLogger<LocalFeatureController>();
 
         Journal = new ChangeJournal(new JsonFileJournalStore(paths.JournalFile, loggerFactory.CreateLogger<JsonFileJournalStore>()),
@@ -48,7 +51,7 @@ internal sealed partial class LocalFeatureController : IFeatureController
         Features = new FeatureSet(Journal, new SystemChanges(Journal, configurator), services,
             () => settings().Tuning(), clock, loggerFactory.CreateLogger<FeatureSet>(),
             routedDomains: FeatureDomains.Routed(settings().Domains, DomainList.Catalog));
-        Resumer = new FeatureResumer(Features, settings, _saveSettings, time: clock, logger: loggerFactory.CreateLogger<FeatureResumer>());
+        Resumer = new FeatureResumer(Features, settings, _updateSettings, time: clock, logger: loggerFactory.CreateLogger<FeatureResumer>());
     }
 
     public event EventHandler<FeatureStoppedEventArgs>? FeatureStopped
@@ -117,7 +120,7 @@ internal sealed partial class LocalFeatureController : IFeatureController
         var result = await DomainList.WithCatalogAsync(async c =>
         {
             var applied = await Features.ReapplyAsync(FeatureDomains.Routed(selection, c)).ConfigureAwait(false);
-            if (applied.Success) _saveSettings(_settings() with { Domains = selection });
+            if (applied.Success) _updateSettings(s => s with { Domains = selection });
             return applied;
         }).ConfigureAwait(false);
         if (result.Success) return new(true, null);
@@ -130,7 +133,7 @@ internal sealed partial class LocalFeatureController : IFeatureController
     public Task<DomainListOfferResult> OfferDomainListAsync(byte[] file) => DomainList.OfferAsync(file);
 
     public Task<DomainListOfferResult> SetDomainListEnabledAsync(bool enabled) =>
-        DomainList.SetEnabledAsync(enabled, () => _saveSettings(_settings() with { DomainListUpdates = enabled }));
+        DomainList.SetEnabledAsync(enabled, () => _updateSettings(s => s with { DomainListUpdates = enabled }));
 
     public Task<TuningState?> GetTuningAsync()
     {
