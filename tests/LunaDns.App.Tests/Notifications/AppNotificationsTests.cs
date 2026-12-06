@@ -78,4 +78,35 @@ public sealed class AppNotificationsTests
 
         Assert.Equal(2, _notifier.Shown.Count);
     }
+
+    [Fact]
+    public void ResumeFailed_shows_once_per_failure_and_again_after_it_clears()
+    {
+        var n = Create();
+        var failure = new FeatureResult(Feature.DnsRouting, FeatureOutcome.Failed, FeatureError.DnsPortBusy);
+
+        n.ResumeFailed(failure);
+        n.ResumeFailed(failure with { });
+        _time.Advance(NotificationGate.MinInterval);
+        n.ResumeFailed(failure with { });
+
+        var shown = Assert.Single(_notifier.Shown);
+        Assert.Equal(Strings.NotifyResumeFailedTitle, shown.Title);
+        Assert.Contains(Strings.FeatureTitle(Feature.DnsRouting), shown.Body, StringComparison.Ordinal);
+
+        n.ResumeFailed(null);
+        n.ResumeFailed(failure);
+        Assert.Equal(2, _notifier.Shown.Count);
+    }
+
+    [Fact]
+    public void ResumeFailed_shares_the_feature_stopped_limit()
+    {
+        var n = Create();
+
+        n.FeatureStopped(new FeatureStoppedEventArgs(Feature.SniProxy, false));
+        n.ResumeFailed(new FeatureResult(Feature.DnsRouting, FeatureOutcome.Failed, FeatureError.DnsPortBusy));
+
+        Assert.Single(_notifier.Shown);
+    }
 }

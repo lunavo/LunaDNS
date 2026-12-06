@@ -18,17 +18,16 @@ internal sealed class NotificationGate(TimeProvider time, INotifier notifier, Fu
 {
     public static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(10);
 
-    private readonly Dictionary<NotificationKind, DateTimeOffset> _lastShown = [];
+    private readonly Dictionary<NotificationKind, long> _lastShown = []; // TimeProvider.GetTimestamp: đổi giờ hệ thống không ảnh hưởng
 
     /// <summary>true nếu đã chuyển cho notifier.</summary>
     public bool TryShow(NotificationKind kind, string title, string body)
     {
         if (windowActive()) return false;
 
-        var now = time.GetUtcNow();
-        if (_lastShown.TryGetValue(kind, out var last) && now - last < MinInterval) return false;
+        if (_lastShown.TryGetValue(kind, out var last) && time.GetElapsedTime(last) < MinInterval) return false;
 
-        _lastShown[kind] = now;
+        _lastShown[kind] = time.GetTimestamp();
         notifier.Show(title, body);
         return true;
     }

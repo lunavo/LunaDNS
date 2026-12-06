@@ -78,6 +78,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private (bool Show, bool On) _autoResumeShown;
     /// <summary>Windows: chưa chạy xong tự bật lúc mở app, nên chưa hiện banner U1 (tránh hiện rồi tắt ngay).</summary>
     private bool _startupResumePending;
+    /// <summary>Cửa sổ đang hiện và không thu nhỏ (App báo qua SetWindowShown; mở thu nhỏ thì App báo false ngay).</summary>
+    private bool _windowShown = true;
     /// <summary>Hồ sơ theo mạng; null khi không có INetworkIdentity (test) hoặc không mở được profiles.json.</summary>
     private readonly NetworkProfileCoordinator? _profiles;
     private readonly NetworkWatcher? _watcher;
@@ -374,6 +376,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowNetworkBlockedBanner));
         OnPropertyChanged(nameof(ShowUpdateBanner));
         OnPropertyChanged(nameof(ShowSteamHintBanner));
+        if (_windowShown && ShowSteamHintBanner) SteamHint.MarkSeen();
         OnPropertyChanged(nameof(ShowMessageBanner));
         OnPropertyChanged(nameof(HasOverflow));
         OnPropertyChanged(nameof(OverflowText));
@@ -412,6 +415,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     /// <summary>Cửa sổ hiện/ẩn (kể cả thu nhỏ): đổi nhịp hỏi trạng thái; hiện lại thì hỏi ngay (B11).</summary>
     public void SetWindowShown(bool shown)
     {
+        _windowShown = shown;
+        if (shown && ShowSteamHintBanner) SteamHint.MarkSeen();
         var interval = PollInterval(shown);
         if (_timer.Interval == interval) return;
         _timer.Interval = interval;
@@ -1462,6 +1467,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     private void UpdateResume()
     {
         var controller = _services.Features;
+        // L2: tự bật lại thất bại (Windows FeatureResumer, macOS daemon) cũng là "tự tắt vì lỗi", kể cả khi banner U1 đã bị đóng.
+        var resume = controller.Resume;
+        _notifications?.ResumeFailed(resume is { Restoring: false, Failure: { } failure }
+            && resume.Wanted.Missing(controller.Status).Contains(failure.Feature) ? failure : null);
         var notice = _startupResumePending
             ? null
             : ResumeNotice.From(controller.Availability, controller.Resume, controller.Status, _carried, _dismissedResume);

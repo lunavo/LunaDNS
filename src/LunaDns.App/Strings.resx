@@ -338,6 +338,7 @@
   <data name="ZoneDiagnostics" xml:space="preserve"><value>Chẩn đoán</value></data>
   <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
   <data name="NotifyFeatureStoppedTitle" xml:space="preserve"><value>LunaDNS đã tự tắt một tính năng</value></data>
+  <data name="NotifyResumeFailedTitle" xml:space="preserve"><value>LunaDNS không tự bật lại được</value></data>
   <data name="NotifyNetworkBlockedTitle" xml:space="preserve"><value>Mạng mới có vẻ chặn Steam</value></data>
   <data name="NotifyNetworkBlockedBody" xml:space="preserve"><value>LunaDNS chưa kết nối được Steam qua mạng này.</value></data>
   <data name="SteamRestartHint" xml:space="preserve"><value>Thoát hẳn Steam (khay Steam → Exit) rồi mở lại để Steam dùng đường mới.</value></data>

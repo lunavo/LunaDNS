@@ -308,6 +308,7 @@ internal static class Strings
     public static string OpenHostsFolder => Get(nameof(OpenHostsFolder));
     public static string HostsOverridesFormat => Get(nameof(HostsOverridesFormat));
     public static string NotifyFeatureStoppedTitle => Get(nameof(NotifyFeatureStoppedTitle));
+    public static string NotifyResumeFailedTitle => Get(nameof(NotifyResumeFailedTitle));
     public static string NotifyNetworkBlockedTitle => Get(nameof(NotifyNetworkBlockedTitle));
     public static string NotifyNetworkBlockedBody => Get(nameof(NotifyNetworkBlockedBody));
     public static string SteamRestartHint => Get(nameof(SteamRestartHint));

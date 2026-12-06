@@ -6,7 +6,10 @@ public sealed record ProxyRejections(int InLastMinute, DateTimeOffset? Last)
     public static ProxyRejections None { get; } = new(0, null);
 }
 
-/// <summary>Đếm theo 60 ô một giây (bộ nhớ cố định, không phụ thuộc số từ chối). Dùng <see cref="TimeProvider"/> để test.</summary>
+/// <summary>
+/// Đếm theo 60 ô một giây (bộ nhớ cố định, không phụ thuộc số từ chối). Ô đánh số theo đồng hồ đơn điệu (<see cref="TimeProvider.GetTimestamp"/>)
+/// để đổi giờ hệ thống không làm cảnh báo hiện lại; giờ tường chỉ dùng cho <see cref="ProxyRejections.Last"/>.
+/// </summary>
 public sealed class RejectionCounter(TimeProvider clock)
 {
     private const int Window = 60;
@@ -15,10 +18,12 @@ public sealed class RejectionCounter(TimeProvider clock)
     private readonly int[] _count = new int[Window];
     private DateTimeOffset? _last;
 
+    private long Second() => clock.GetTimestamp() / clock.TimestampFrequency;
+
     public void Record()
     {
         var now = clock.GetUtcNow();
-        var sec = now.ToUnixTimeSeconds();
+        var sec = Second();
         lock (_gate)
         {
             var i = (int)(sec % Window);
@@ -34,7 +39,7 @@ public sealed class RejectionCounter(TimeProvider clock)
 
     public ProxyRejections Snapshot()
     {
-        var sec = clock.GetUtcNow().ToUnixTimeSeconds();
+        var sec = Second();
         lock (_gate)
         {
             var total = 0;

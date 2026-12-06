@@ -13,6 +13,7 @@ internal sealed class SteamRestartHintViewModel : ObservableObject
     private readonly Func<bool> _alreadyShown;
     private readonly Action _markShown;
     private bool _visible;
+    private bool _saved;
 
     public SteamRestartHintViewModel(ISystemShell shell, BannerQueue queue, Func<bool> alreadyShown, Action markShown, Action<Exception> onError)
     {
@@ -41,6 +42,14 @@ internal sealed class SteamRestartHintViewModel : ObservableObject
         _queue.Set(BannerKind.SteamHint, Text);
     }
 
+    /// <summary>Banner đã thật sự hiện trước mắt người dùng (cửa sổ đang mở, banner giữ khe): lưu cờ ngay, banner vẫn ở đó tới khi đóng.</summary>
+    public void MarkSeen()
+    {
+        if (!_visible || _saved) return;
+        _saved = true;
+        _markShown();
+    }
+
     private Task OpenSteamAsync()
     {
         Close();
@@ -60,6 +69,8 @@ internal sealed class SteamRestartHintViewModel : ObservableObject
         _visible = false;
         OnPropertyChanged(nameof(IsVisible));
         _queue.Clear(BannerKind.SteamHint);
+        if (_saved) return;
+        _saved = true;
         _markShown();
     }
 }

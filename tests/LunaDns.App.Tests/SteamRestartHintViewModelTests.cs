@@ -30,6 +30,24 @@ public sealed class SteamRestartHintViewModelTests
     }, _errors.Add);
 
     [Fact]
+    public void Seen_banner_saves_the_flag_once_and_stays_until_closed()
+    {
+        var hint = Create();
+        hint.MarkSeen();
+        Assert.Equal(0, _saves);
+
+        hint.OnFeatureEnabled();
+        hint.MarkSeen();
+        hint.MarkSeen();
+
+        Assert.True(hint.IsVisible);
+        Assert.Equal(1, _saves);
+        hint.DismissCommand.Execute(null);
+        Assert.False(hint.IsVisible);
+        Assert.Equal(1, _saves);
+    }
+
+    [Fact]
     public void Hidden_until_a_feature_is_enabled()
     {
         var hint = Create();
