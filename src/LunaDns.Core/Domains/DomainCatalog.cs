@@ -12,6 +12,8 @@ public static class DomainCatalog
         "steampowered.com", "steamcommunity.com", "steamstatic.com", "steam-chat.com",
         "steamusercontent.com", "steamgames.com", "steamcontent.com", "steamserver.net",
         "counter-strike.net", "dota2.com", "valvesoftware.com",
+        // Link rút gọn của Steam (lời mời kết bạn s.team/p/...); nhà mạng chặn SNI như các tên trên (thử 08/12/2026).
+        "s.team",
     ];
 
     // Chỉ là lobby/web; *xenuine* và accounts.pubg.com cố ý không có (spec v1 4.4).

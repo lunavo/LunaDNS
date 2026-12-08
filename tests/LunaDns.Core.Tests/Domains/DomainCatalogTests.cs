@@ -14,11 +14,11 @@ public sealed class DomainCatalogTests
         Assert.Empty(DomainCatalog.For(DomainGroup.Custom));
 
     [Fact]
-    public void Steam_group_is_unchanged_from_v1() =>
+    public void Steam_group_is_v1_plus_s_team_short_links() =>
         Assert.Equal(
             ["steampowered.com", "steamcommunity.com", "steamstatic.com", "steam-chat.com",
              "steamusercontent.com", "steamgames.com", "steamcontent.com", "steamserver.net",
-             "counter-strike.net", "dota2.com", "valvesoftware.com"],
+             "counter-strike.net", "dota2.com", "valvesoftware.com", "s.team"],
             DomainCatalog.For(DomainGroup.Steam));
 
     [Theory]
