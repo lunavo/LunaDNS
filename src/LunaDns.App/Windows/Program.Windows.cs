@@ -75,6 +75,7 @@ internal static partial class Program
         if (UpdateHandoff.Take() is { } update)
         {
             using var setupLogs = AppServices.CreateLoggerFactory(paths);
+            UpdateAttempt.Record(Path.Combine(paths.DataDirectory, UpdateAttempt.FileName), update.Version);
             SetupLauncher.Start(update, paths.LogDirectory, Environment.ProcessId, setupLogs.CreateLogger(nameof(SetupLauncher)));
         }
         return code;

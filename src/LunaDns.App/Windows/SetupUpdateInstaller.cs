@@ -20,7 +20,7 @@ internal sealed class SetupUpdateInstaller(Func<Task> quitForUpdate) : IUpdateIn
 internal static partial class SetupLauncher
 {
     public static IReadOnlyList<string> Arguments(int pid, string logDirectory) =>
-        ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/UPDATEPID={pid}", $"/LOG={Path.Combine(logDirectory, "update-setup.log")}"];
+        ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/UPDATEPID={pid}", $"/LOG={Path.Combine(logDirectory, UpdateAttempt.SetupLogName)}"];
 
     public static void Start(VerifiedUpdate update, string logDirectory, int pid, ILogger logger)
     {

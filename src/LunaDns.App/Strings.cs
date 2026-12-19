@@ -110,6 +110,7 @@ internal static class Strings
     public static string UpdateCancelButton => Get(nameof(UpdateCancelButton));
     public static string UpdateDownloadFailed => Get(nameof(UpdateDownloadFailed));
     public static string UpdateVerifyFailed => Get(nameof(UpdateVerifyFailed));
+    public static string UpdatePreviousFailedFormat => Get(nameof(UpdatePreviousFailedFormat));
     public static string UpdateMacDragHint => Get(nameof(UpdateMacDragHint));
     public static string UpdateDownloadButton => Get(nameof(UpdateDownloadButton));
     public static string UpdateReleaseNotesButton => Get(nameof(UpdateReleaseNotesButton));

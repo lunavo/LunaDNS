@@ -742,6 +742,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var startup = _services.StartupRollback;
         if (!startup.Success) ShowMessage(Strings.StartupRestoreFailed, Tone.Error);
         else if (startup.Reverted > 0) ShowMessage(Strings.Format(nameof(Strings.StartupRestoredFormat), startup.Reverted), Tone.Info);
+        if (startup.Success) ShowPreviousUpdateFailure();
         _timer.Start();
         _ = PollAsync();
         _ = LoadDomainsSafeAsync();
@@ -749,6 +750,15 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _ = ResumeThenCheckAsync();
         _ = Task.Run(_updateFolder.TryClear);
         _ = new UpdateSchedule(TimeProvider.System, UpdateStartupDelay, UpdateInterval).RunAsync(CheckUpdateSilentlyAsync, _lifetime.Token);
+    }
+
+    /// <summary>0.15.2: Setup im lặng lần trước không đưa app lên bản đích ⇒ báo một lần, nút "Hiện trong Explorer" chỉ nhật ký Setup.</summary>
+    private void ShowPreviousUpdateFailure()
+    {
+        var paths = _services.Paths;
+        if (UpdateAttempt.TakeFailed(Path.Combine(paths.DataDirectory, UpdateAttempt.FileName), AppInfo.Version) is not { } target) return;
+        var log = Path.Combine(paths.LogDirectory, UpdateAttempt.SetupLogName);
+        ShowMessage(Strings.Format(nameof(Strings.UpdatePreviousFailedFormat), target), Tone.Error, File.Exists(log) ? log : null);
     }
 
     /// <summary>
