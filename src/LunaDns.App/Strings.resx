@@ -152,6 +152,7 @@
   <data name="Feature_SniProxy" xml:space="preserve"><value>Proxy SNI</value></data>
   <data name="FeatureDesc_DnsRouting" xml:space="preserve"><value>Hỏi các tên miền đã chọn qua DNS mã hoá (DoH) thay cho DNS của nhà mạng.</value></data>
   <data name="FeatureDesc_SniProxy" xml:space="preserve"><value>Cắt gói mở kết nối để các tên miền đã chọn qua được bộ lọc SNI.</value></data>
+  <data name="Feature_PubgMode" xml:space="preserve"><value>Chế độ PUBG</value></data>
   <data name="FeatureDesc_PubgMode" xml:space="preserve"><value>Chuyển tiếp kết nối lobby PUBG qua máy này để né lọc SNI.</value></data>
   <data name="Error_DnsPortBusy" xml:space="preserve"><value>Cổng DNS 53 trên 127.0.0.1 đang bị chương trình khác dùng.</value></data>
   <data name="Error_ProxyPortsBusy" xml:space="preserve"><value>Không còn cổng trống cho Proxy SNI.</value></data>

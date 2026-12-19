@@ -77,7 +77,7 @@ public sealed class StringsTests
     {
         foreach (var feature in Enum.GetValues<Feature>())
         {
-            if (feature != Feature.PubgMode) AssertResolved(Strings.FeatureTitle(feature)); // 0.16: Chế độ PUBG không còn trên giao diện; khoá tên đã xoá
+            AssertResolved(Strings.FeatureTitle(feature));
             AssertResolved(Strings.FeatureDescription(feature));
         }
         foreach (var group in DomainCatalog.Selectable.Append(DomainGroup.Custom)) AssertResolved(Strings.GroupName(group));
