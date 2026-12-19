@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using LunaDns.Core.Diagnostics;
+using LunaDns.Core.Dns;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Hosts;
 using LunaDns.Core.Journal;
@@ -27,6 +28,38 @@ public sealed class DiagnosticReportTests
         new("0.5.0", "Windows 10 Pro", new DateTimeOffset(2026, 11, 13, 8, 0, 0, TimeSpan.Zero), probe,
             journal ?? [], ["{abc} | LunaDNS 1 | .steampowered.com → 127.0.0.1"], "(trống)",
             ["127.0.0.1 prod-live-front.playbattlegrounds.com # LunaDNS"], logTail ?? []);
+
+    private static HandshakeOutcome Fail(int ms) => new(HandshakeFailure.TlsTimeout, System.Net.Sockets.AddressFamily.InterNetwork, TimeSpan.FromMilliseconds(ms));
+
+    private static HandshakeOutcome Pass(int ms) => HandshakeOutcome.Ok(System.Net.Sockets.AddressFamily.InterNetwork, TimeSpan.FromMilliseconds(ms));
+
+    [Fact]
+    public void Last_tune_section_lists_each_attempt_with_host_reasons()
+    {
+        var tune = new TuneResult(TuneOutcome.NothingWorked, DohProvider.Cloudflare, null, ProbeRemedies.None, [], [], [],
+            [new TuneAttempt(TuneCandidate.Default, [new("store.steampowered.com", Fail(3000)), new("steamcommunity.com", Pass(41))])]);
+
+        var report = DiagnosticReport.Build(Input() with { Tune = tune }, Redactor);
+
+        Assert.Contains("== Lượt dò gần nhất ==", report, StringComparison.Ordinal);
+        Assert.Contains("FirstByte · 0 ms: store.steampowered.com TlsTimeout 3000 ms v4; steamcommunity.com Ok 41 ms v4", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_tune_says_it_was_not_run()
+    {
+        Assert.Contains("Chưa chạy Tìm cấu hình", DiagnosticReport.Build(Input(), Redactor), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Probe_line_adds_plain_and_split_handshakes()
+    {
+        var probe = new ProbeResult("store.steampowered.com", ProbeVerdict.SniFiltered, [], [IPAddress.Parse("23.1.2.3")], false, Fail(3000), Pass(41));
+
+        var report = DiagnosticReport.Build(Input(probe: [probe]), Redactor);
+
+        Assert.Contains("(thường: TlsTimeout 3000 ms v4, cắt gói: Ok 41 ms v4)", report, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Lists_every_section_in_order()

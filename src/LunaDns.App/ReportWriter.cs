@@ -20,7 +20,7 @@ internal static partial class ReportWriter
 {
     public static string Write(AppPaths paths, IReadOnlyList<ProbeResult>? probe, IPlatformDiagnostics diagnostics, DateTimeOffset? time = null,
         DomainListState? domainList = null, IReadOnlyList<string>? serviceLog = null, DiagnosticSettings? settings = null,
-        DomainSelection? domains = null)
+        DomainSelection? domains = null, TuneResult? tune = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -39,7 +39,8 @@ internal static partial class ReportWriter
             domainList,
             serviceLog,
             settings,
-            diagnostics.HostsOverrides(RoutedDomains(domains, domainList)));
+            diagnostics.HostsOverrides(RoutedDomains(domains, domainList)),
+            tune);
         var text = DiagnosticReport.Build(input, new Redactor(Environment.UserName, Environment.MachineName));
 
         Directory.CreateDirectory(paths.ReportDirectory);

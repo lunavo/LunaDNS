@@ -15,6 +15,14 @@ public sealed class SteamRestartHintViewModelTests
         public void OpenFolder(string path) => throw new NotSupportedException();
 
         public void Reveal(string file) => throw new NotSupportedException();
+
+        public List<string> Clipboard { get; } = [];
+
+        public Task SetClipboardTextAsync(string text)
+        {
+            Clipboard.Add(text);
+            return Task.CompletedTask;
+        }
     }
 
     private readonly FakeShell _shell = new();

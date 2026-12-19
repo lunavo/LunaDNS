@@ -124,6 +124,8 @@ internal static class Strings
     public static string ZoneDiagnostics => Get(nameof(ZoneDiagnostics));
     public static string SettingsTitle => Get(nameof(SettingsTitle));
     public static string BackButton => Get(nameof(BackButton));
+    public static string CopySummaryButton => Get(nameof(CopySummaryButton));
+    public static string SummaryCopied => Get(nameof(SummaryCopied));
     public static string DiagnosticsReportButton => Get(nameof(DiagnosticsReportButton));
     public static string VersionFormat => Get(nameof(VersionFormat));
     public static string UninstallHint => Get(nameof(UninstallHint));

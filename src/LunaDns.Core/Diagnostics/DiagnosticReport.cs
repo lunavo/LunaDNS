@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using LunaDns.Core.Domains;
+using LunaDns.Core.Probing;
 
 namespace LunaDns.Core.Diagnostics;
 
@@ -34,9 +35,11 @@ public static class DiagnosticReport
             {
                 var blocked = r.SystemAddressBlocked ? " (IP chặn)" : string.Empty;
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"{r.Host}: {r.Verdict} | DNS hệ thống: {Addresses(r.SystemAddresses)}{blocked} | DoH: {Addresses(r.DohAddresses)}");
+                    $"{r.Host}: {r.Verdict} | DNS hệ thống: {Addresses(r.SystemAddresses)}{blocked} | DoH: {Addresses(r.DohAddresses)}{Handshakes(r)}");
             }
         }
+
+        AppendTune(sb, input.Tune);
 
         Section(sb, "Danh sách tên miền cập nhật");
         if (input.DomainList is not { } list)
@@ -95,6 +98,35 @@ public static class DiagnosticReport
         var profile = s.NetworkHasProfile is { } has ? (has ? "có hồ sơ" : "chưa có hồ sơ") : "chưa biết mạng";
         var id = s.NetworkIdWeak is { } weak ? (weak ? "id yếu" : "id mạnh") : "-";
         sb.AppendLine(CultureInfo.InvariantCulture, $"Nhớ cấu hình theo mạng: {OnOff(s.RememberPerNetwork)} | mạng hiện tại: {profile} | {id}");
+    }
+
+    /// <summary>" (thường: TlsTimeout 3000 ms v4, cắt gói: Ok 41 ms v4)"; rỗng khi không có lần bắt tay nào.</summary>
+    private static string Handshakes(ProbeResult r)
+    {
+        var parts = new List<string>(2);
+        if (r.Plain is { } plain) parts.Add($"thường: {TuningText.Describe(plain)}");
+        if (r.Split is { } split) parts.Add($"cắt gói: {TuningText.Describe(split)}");
+        return parts.Count == 0 ? string.Empty : $" ({string.Join(", ", parts)})";
+    }
+
+    private static void AppendTune(StringBuilder sb, TuneResult? tune)
+    {
+        Section(sb, "Lượt dò gần nhất");
+        if (tune is null)
+        {
+            sb.AppendLine("Chưa chạy Tìm cấu hình");
+            return;
+        }
+        var chosen = tune.Doh is { } doh && tune.Candidate is { } candidate ? $" | chọn: {TuningText.Summary(doh, candidate)}" : string.Empty;
+        sb.AppendLine(CultureInfo.InvariantCulture, $"Kết quả: {tune.Outcome}{chosen}");
+        if (tune.Attempts is not { Count: > 0 } attempts)
+        {
+            sb.AppendLine("(không thử tổ hợp cắt gói nào)");
+            return;
+        }
+        foreach (var a in attempts)
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"{TuningText.Candidate(a.Candidate)}: {string.Join("; ", a.Hosts.Select(h => $"{h.Host} {TuningText.Describe(h.Outcome)}"))}");
     }
 
     private static string OnOff(bool value) => value ? "bật" : "tắt";

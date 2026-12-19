@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 
 namespace LunaDns.App;
 
@@ -14,6 +17,9 @@ internal interface ISystemShell
 
     /// <summary>Mở Finder/Explorer và chọn sẵn file (U2: báo cáo vừa lưu).</summary>
     void Reveal(string file);
+
+    /// <summary>Chép chữ vào clipboard của hệ điều hành (bản tóm tắt chẩn đoán).</summary>
+    Task SetClipboardTextAsync(string text);
 }
 
 internal sealed class SystemShell : ISystemShell
@@ -25,6 +31,12 @@ internal sealed class SystemShell : ISystemShell
     public void OpenFolder(string path) => Process.Start(FolderCommand(path, OperatingSystem.IsMacOS()))?.Dispose();
 
     public void Reveal(string file) => Process.Start(RevealCommand(file, OperatingSystem.IsMacOS()))?.Dispose();
+
+    public async Task SetClipboardTextAsync(string text)
+    {
+        var window = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        if (TopLevel.GetTopLevel(window)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text).ConfigureAwait(true);
+    }
 
     internal static ProcessStartInfo FolderCommand(string path, bool mac)
     {

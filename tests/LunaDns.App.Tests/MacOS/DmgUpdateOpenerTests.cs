@@ -29,5 +29,13 @@ public sealed class DmgUpdateOpenerTests
         public void OpenFolder(string path) { }
 
         public void Reveal(string file) { }
+
+        public List<string> Clipboard { get; } = [];
+
+        public Task SetClipboardTextAsync(string text)
+        {
+            Clipboard.Add(text);
+            return Task.CompletedTask;
+        }
     }
 }

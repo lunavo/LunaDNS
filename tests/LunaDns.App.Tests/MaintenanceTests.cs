@@ -224,6 +224,14 @@ public sealed class MaintenanceTests
         public void OpenFolder(string path) => Processes.Add("folder:" + path);
 
         public void Reveal(string file) => Processes.Add("reveal:" + file);
+
+        public List<string> Clipboard { get; } = [];
+
+        public Task SetClipboardTextAsync(string text)
+        {
+            Clipboard.Add(text);
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>Windows: người dùng còn có thể huỷ trình gỡ; task tự chạy do --uninstall của trình gỡ xoá, không xoá trước.</summary>

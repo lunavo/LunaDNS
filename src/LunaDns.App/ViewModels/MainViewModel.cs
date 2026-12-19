@@ -140,6 +140,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ApplyRecommendedCommand = new AsyncCommand(ApplyRecommendedAsync, OnError, () => !_isTuning);
         DisableAllCommand = new AsyncCommand(DisableAllAsync, OnError, () => _anyOn || HasAttention);
         DiagnosticsCommand = new AsyncCommand(DiagnosticsAsync, OnError);
+        CopySummaryCommand = new AsyncCommand(CopySummaryAsync, OnError);
         OpenLogFolderCommand = new AsyncCommand(OpenLogFolderAsync, OnError);
         RevealReportCommand = new AsyncCommand(RevealReportAsync, OnError);
         CheckUpdateCommand = new AsyncCommand(CheckUpdateAsync, OnError);
@@ -278,6 +279,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     public AsyncCommand DisableAllCommand { get; }
 
     public AsyncCommand DiagnosticsCommand { get; }
+
+    /// <summary>Chép bản tóm tắt ngắn (không IP) vào clipboard để dán cho người hỗ trợ.</summary>
+    public AsyncCommand CopySummaryCommand { get; }
 
     /// <summary>U2: thư mục log của giao diện (~/Library/Application Support/LunaDNS/logs, %ProgramData%\LunaDNS\logs).</summary>
     public AsyncCommand OpenLogFolderCommand { get; }
@@ -1364,7 +1368,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
                 domainList: domainList, serviceLog: serviceLog,
                 settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
-                domains: _services.Settings.Domains));
+                domains: _services.Settings.Domains, tune: _services.LastTune));
             // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
             ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
         }
@@ -1373,6 +1377,19 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             LogReportFailed(_logger, ex);
             ShowMessage(Strings.Format(nameof(Strings.ReportFailedFormat), ex.Message), Tone.Error);
         }
+    }
+
+    /// <summary>Cấu hình đang lưu, một dòng phụ ở header mục Nâng cao khi thu gọn ("FirstByte · 0 ms · Cloudflare").</summary>
+    public string AdvancedSummary => TuningText.Summary(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
+
+    private async Task CopySummaryAsync()
+    {
+        var status = _services.Features.Status;
+        var text = DiagnosticSummary.Build(new DiagnosticSummaryInput(
+            AppInfo.Version.ToString(), PlatformInfo.CreateDiagnostics(_services).OsVersion(), AdvancedSummary,
+            status.DnsRouting, status.SniProxy, _services.LastProbe, _services.LastTune));
+        await _shell.SetClipboardTextAsync(text);
+        ShowMessage(Strings.SummaryCopied, Tone.Info);
     }
 
     private Task OpenLogFolderAsync()
@@ -1662,6 +1679,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(SplitModeIndex));
         OnPropertyChanged(nameof(SplitRecords));
         OnPropertyChanged(nameof(SplitDelayMs));
+        OnPropertyChanged(nameof(AdvancedSummary));
         OnPropertyChanged(nameof(DohIndex));
         OnPropertyChanged(nameof(IsCustomDoh));
     }

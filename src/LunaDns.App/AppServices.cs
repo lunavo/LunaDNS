@@ -97,6 +97,9 @@ internal sealed partial class AppServices : IAsyncDisposable
     /// <summary>Kết quả "Kiểm tra" gần nhất, dùng cho nút "Chẩn đoán" (KH5 quyết định 15).</summary>
     public IReadOnlyList<ProbeResult>? LastProbe { get; private set; }
 
+    /// <summary>Lượt "Tìm cấu hình hợp mạng" gần nhất trong phiên này (cho báo cáo và bản tóm tắt); null nếu chưa chạy.</summary>
+    public TuneResult? LastTune { get; private set; }
+
     /// <summary>
     /// Log file xoay vòng trong thư mục log của AppPaths (spec 6). Dùng LoggerFactory.AddProvider (không dùng LoggerFactory.Create)
     /// để factory sở hữu provider và đóng file khi Dispose. --cleanup và --report (T7) dùng chung hàm này.
@@ -210,6 +213,7 @@ internal sealed partial class AppServices : IAsyncDisposable
             var result = await tuner
                 .RunAsync(ProbeTargets.Steam, choices, current?.Candidate ?? TuneCandidate.Default, progress, cancellationToken)
                 .ConfigureAwait(false);
+            LastTune = result;
             ProbeSummary? summary = null;
             if (result.Probe.Count > 0)
             {

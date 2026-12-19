@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using LunaDns.Core.Dns;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -73,11 +74,13 @@ public sealed partial class NetworkTuner
 
         var candidates = TuneCandidates.Ordered(current);
         List<string> fewest = [.. critical.Select(r => r.Host)];
+        List<TuneAttempt> attempts = [];
         for (var i = 0; i < candidates.Count; i++)
         {
             var candidate = candidates[i];
             progress?.Report(new TuneProgress(TuneStage.TryingSplit, i + 1, candidates.Count, candidate));
-            var failing = await FailingHostsAsync(probe, candidate, cancellationToken).ConfigureAwait(false);
+            var (failing, hostOutcomes) = await FailingHostsAsync(probe, candidate, cancellationToken).ConfigureAwait(false);
+            attempts.Add(new TuneAttempt(candidate, hostOutcomes));
             // Bắt tay có thể đổi huỷ thành "lỗi" (IOException → false): kiểm lại để báo Huỷ, không báo NothingWorked.
             cancellationToken.ThrowIfCancellationRequested();
             var criticalFailing = failing.Where(h => !optional.Contains(h)).ToList();
@@ -87,11 +90,11 @@ public sealed partial class NetworkTuner
                 var skipped = failing;
                 return new TuneResult(TuneOutcome.Found, choice.Provider, candidate,
                     ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy,
-                    [.. probe.Select(r => skipped.Contains(r.Host) ? r : Helped(r))], [], skipped);
+                    [.. probe.Select(r => skipped.Contains(r.Host) ? r : Helped(r))], [], skipped, attempts);
             }
             if (criticalFailing.Count < fewest.Count) fewest = criticalFailing;
         }
-        return new TuneResult(TuneOutcome.NothingWorked, choice.Provider, null, ProbeRemedies.None, probe, fewest, []);
+        return new TuneResult(TuneOutcome.NothingWorked, choice.Provider, null, ProbeRemedies.None, probe, fewest, [], attempts);
     }
 
     /// <summary>
@@ -108,32 +111,35 @@ public sealed partial class NetworkTuner
     private static bool IsSteam(string host) =>
         ProbeTargets.Steam.Contains(host, StringComparer.OrdinalIgnoreCase);
 
-    private async Task<IReadOnlyList<string>> FailingHostsAsync(
+    private async Task<(IReadOnlyList<string> Failing, IReadOnlyList<TuneHostOutcome> Outcomes)> FailingHostsAsync(
         IReadOnlyList<ProbeResult> probe, TuneCandidate candidate, CancellationToken cancellationToken)
     {
         var tls = _tls(candidate);
-        var passed = await Task.WhenAll(probe.Select(r => PassesAsync(tls, r, cancellationToken))).ConfigureAwait(false);
-        return [.. probe.Where((_, i) => !passed[i]).Select(r => r.Host)];
+        var outcomes = await Task.WhenAll(probe.Select(r => PassesAsync(tls, r, cancellationToken))).ConfigureAwait(false);
+        return ([.. probe.Where((_, i) => !outcomes[i].Success).Select(r => r.Host)],
+            [.. probe.Select((r, i) => new TuneHostOutcome(r.Host, outcomes[i]))]);
     }
 
-    private async Task<bool> PassesAsync(ITlsProbe tls, ProbeResult result, CancellationToken cancellationToken)
+    private async Task<HandshakeOutcome> PassesAsync(ITlsProbe tls, ProbeResult result, CancellationToken cancellationToken)
     {
-        // Đạt nếu một trong tối đa 3 IP DoH bắt tay được (mỗi IP có hạn riêng).
+        // Đạt nếu một trong tối đa 3 IP DoH bắt tay được (mỗi IP có hạn riêng); không đạt thì giữ lần thử cuối.
+        var last = new HandshakeOutcome(HandshakeFailure.Other, AddressFamily.InterNetwork, TimeSpan.Zero);
         foreach (var address in result.DohAddresses.Take(Prober.MaxAddresses))
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_checkTimeout);
             try
             {
-                if ((await tls.HandshakeAsync(address, result.Host, split: true, timeout.Token).ConfigureAwait(false)).Success)
-                    return true;
+                last = await tls.HandshakeAsync(address, result.Host, split: true, timeout.Token).ConfigureAwait(false);
+                if (last.Success) return last;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 // quá hạn: thử IP kế
+                last = new HandshakeOutcome(HandshakeFailure.TlsTimeout, address.AddressFamily, _checkTimeout);
             }
         }
-        return false;
+        return last;
     }
 
     /// <summary>Bắt tay nguyên vẹn lỗi nhưng tổ hợp tìm được qua: đó là lọc SNI, không phải "không vào được".</summary>

@@ -117,6 +117,47 @@ public class NetworkTunerTests
     }
 
     [Fact]
+    public async Task Attempts_follow_candidate_order_and_stop_at_the_winner()
+    {
+        IntactOk = _ => false;
+        var winner = TuneCandidates.Table[2];
+        Passes = (candidate, _) => candidate == winner;
+
+        var result = await Run();
+
+        var attempts = result.Attempts!;
+        Assert.Equal(TuneCandidates.Ordered(Current).Take(attempts.Count), attempts.Select(a => a.Candidate));
+        Assert.Equal(winner, attempts[^1].Candidate);
+        Assert.All(attempts, a => Assert.Equal(Hosts, a.Hosts.Select(h => h.Host)));
+        Assert.All(attempts[^1].Hosts, h => Assert.True(h.Outcome.Success));
+        Assert.All(attempts[0].Hosts, h => Assert.Equal(HandshakeFailure.TlsTimeout, h.Outcome.Failure));
+    }
+
+    [Fact]
+    public async Task Attempts_keep_the_last_outcome_when_every_address_fails()
+    {
+        IntactOk = _ => false;
+        Passes = (_, _) => false;
+
+        var result = await Run();
+
+        Assert.Equal(TuneOutcome.NothingWorked, result.Outcome);
+        Assert.Equal(TuneCandidates.Ordered(Current), result.Attempts!.Select(a => a.Candidate));
+        Assert.All(result.Attempts!.SelectMany(a => a.Hosts), h => Assert.False(h.Outcome.Success));
+    }
+
+    [Fact]
+    public async Task Attempts_are_empty_when_split_is_not_needed_or_doh_failed()
+    {
+        var notNeeded = await Run();
+        Assert.Empty(notNeeded.Attempts ?? []);
+
+        Latencies = [new(DohProvider.Quad9, null, "lỗi"), new(DohProvider.Cloudflare, null, "lỗi")];
+        var failed = await Run();
+        Assert.Empty(failed.Attempts ?? []);
+    }
+
+    [Fact]
     public async Task One_failing_host_fails_the_candidate()
     {
         IntactOk = _ => false;

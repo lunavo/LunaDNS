@@ -19,11 +19,13 @@
 
       <v:BannersView Margin="0,-16,0,0" />
 
-      <Expander HorizontalAlignment="Stretch" IsVisible="{Binding HasAdvancedSettings}">
+      <Expander x:Name="AdvancedExpander" HorizontalAlignment="Stretch" IsVisible="{Binding HasAdvancedSettings}">
         <Expander.Header>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Classes="button" Data="{DynamicResource Icon.Advanced}" />
             <TextBlock Text="{x:Static app:Strings.AdvancedHeader}" />
+            <TextBlock Classes="secondary" VerticalAlignment="Center" Text="{Binding AdvancedSummary}"
+                       IsVisible="{Binding !#AdvancedExpander.IsExpanded}" />
           </StackPanel>
         </Expander.Header>
         <StackPanel Spacing="8">
@@ -159,6 +161,7 @@
               <TextBlock Text="{x:Static app:Strings.DiagnosticsReportButton}" />
             </StackPanel>
           </Button>
+          <Button x:Name="CopySummaryButton" Command="{Binding CopySummaryCommand}" Content="{x:Static app:Strings.CopySummaryButton}" Margin="0,0,8,0" />
           <Button Command="{Binding OpenLogFolderCommand}" Content="{x:Static app:Strings.OpenLogFolderButton}" />
         </WrapPanel>
       </Border>

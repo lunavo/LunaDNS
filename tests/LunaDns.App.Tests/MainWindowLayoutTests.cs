@@ -115,6 +115,7 @@ public sealed class MainWindowLayoutTests
     [InlineData("Settings", "Strings.UninstallHint}", "ZoneCleanup", "ZoneDiagnostics")]
     [InlineData("Settings", "{Binding DiagnosticsCommand}", "ZoneDiagnostics", null)]
     [InlineData("Settings", "{Binding OpenLogFolderCommand}", "ZoneDiagnostics", null)]
+    [InlineData("Settings", "{Binding CopySummaryCommand}", "ZoneDiagnostics", null)]
     public void Control_sits_in_its_zone(string view, string binding, string zone, string? nextZone)
     {
         var index = IndexOf(view, binding);
