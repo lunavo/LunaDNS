@@ -6,7 +6,7 @@
 
 LunaDNS is a Windows and macOS app that gets you into **Steam** when your ISP poisons DNS or filters TLS by SNI. It runs in the system tray / menu bar, only touches the domains you route (the Steam group by default, plus optional groups and your own domains), and every change it makes to the system is journaled so it can be undone.
 
-> **Status: preview (0.12.x, prerelease).** Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. The app's interface is in Vietnamese; this documentation explains each label in English.
+> **Status: preview (0.15.x, prerelease).** Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. The app's interface is in Vietnamese; this documentation explains each label in English.
 
 **Contents:** [For users](#for-users) · [How it works](#how-it-works) · [User guide](#user-guide) · [For developers](#for-developers) · [What's missing](#whats-missing)
 
@@ -37,7 +37,7 @@ The app runs **Kiểm tra** (Check) when it opens, and the **Kết luận** (Ver
 
 The home screen has only the **Kiểm tra** (Check) and **Trạng thái** (Status) areas and a **Tắt hết & khôi phục** (Turn all off & restore) button at the foot. Everything else (Advanced, Automatic, Update, Remove & clean up, Diagnose) is on the **Cài đặt** (Settings) page, opened with the gear in the header; **← Quay lại** (Back) or Esc returns. See [Home screen and Settings page](docs/guide/en/03-switches.md#home-screen-and-settings-page).
 
-The X button only hides the window to the tray; bring it back from the tray icon or, on macOS, the Dock icon. To stop and undo everything: tray icon → **Thoát & khôi phục** (Quit & restore). The app remembers which features were on and turns them back on next time (the **Tự bật lại**, Turn back on, box); Quit & restore forgets them. When a new version is out, the app shows a banner with **Tải** (Download), **Xem ghi chú** (Release notes) and **Bỏ qua bản này** (Skip this version) buttons; it re-checks every 24 hours.
+The X button only hides the window to the tray; bring it back from the tray icon or, on macOS, the Dock icon. To stop and undo everything: tray icon → **Thoát & khôi phục** (Quit & restore). The app remembers which features were on and turns them back on next time (the **Tự bật lại**, Turn back on, box); Quit & restore forgets them. When a new version is out, the app shows a banner with **Cập nhật** (Update; **Tải**, Download, on the portable build), **Xem ghi chú** (Release notes) and **Bỏ qua bản này** (Skip this version) buttons; it re-checks every 24 hours. **Cập nhật** downloads the signed release, checks its signature, restores DNS, installs silently and reopens the app (Windows Setup builds); on macOS it downloads and checks the `.dmg`, then opens it in Finder.
 
 A few more things: the tray (or menu bar) menu has a status line, the two switches with check marks, **Mở LunaDNS** (Open LunaDNS), **Kiểm tra cập nhật** (Check for updates) and **Tắt hết & khôi phục** (Turn all off & restore). The **Tự chạy khi đăng nhập** (Start at sign-in) box (in Settings → **Gỡ & dọn**, off by default) opens the app to the tray each time you sign in. **Nhớ cấu hình theo mạng** (Remember per network, on by default) reuses the configuration that worked on each network; the saved networks are listed in Settings → **Tự động**, each with a **Quên** (Forget) button. Wi-Fi that still needs a sign-in page (captive portal) is not counted as "blocking Steam": the app shows *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* (Network not connected yet, sign in to the Wi-Fi?) and checks again later. The **Chẩn đoán** (Diagnose) report lists hosts-file lines that other software added for the routed domains. When the window is hidden, minimised or not active, the app sends a system notification only if a feature stops itself after errors or a new network seems to block Steam (each at most once per 10 minutes; clicking it does not open the app, open LunaDNS from the tray). After the first successful turn-on a banner reminds you to quit Steam completely (Steam tray icon → Exit) and reopen it. The SNI proxy card shows a yellow line while the proxy is overloaded; refused connections go direct through the PAC's DIRECT fallback.
 
@@ -116,7 +116,7 @@ Design specs and implementation plans (Vietnamese): `docs/superpowers/`.
 ## What's missing
 
 - **Code signing:** Windows exe is not Authenticode-signed (Smart App Control on Windows 11 may block it outright); macOS builds are ad-hoc signed and not notarized.
-- **Auto-update:** the app reports a new version and opens the download page; it does not download or install by itself.
+- **Auto-update:** only when you click **Cập nhật** (Update), never in the background. The portable build still opens the release page; on macOS you drag the new app into Applications yourself.
 - **PUBG mode:** not supported.
 - **Diagnostics report** is written to the Desktop for now.
 - **macOS:** the Advanced section is there (split point, delay, built-in DoH servers) but without the **Tự nhập** (Custom) DoH option. Not yet confirmed whether every Steam connection on macOS honours the system PAC (so the Verdict card does not claim more there). IPv6 is not tested by the Verdict card yet.

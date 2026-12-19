@@ -6,7 +6,7 @@
 
 LunaDNS là ứng dụng Windows và macOS giúp vào **Steam** khi nhà mạng chặn DNS hoặc lọc SNI. Giao diện tiếng Việt, chạy ở khay hệ thống / thanh menu, chỉ đụng các tên miền được định tuyến (mặc định nhóm Steam, thêm nhóm khác hoặc tên miền tự nhập nếu bạn chọn), mọi thay đổi vào hệ thống đều được ghi lại để hoàn tác.
 
-> **Trạng thái: bản thử 0.12.x (prerelease).** Bản chưa ký số nên Windows SmartScreen và macOS Gatekeeper cảnh báo ở lần chạy đầu.
+> **Trạng thái: bản thử 0.15.x (prerelease).** Bản chưa ký số nên Windows SmartScreen và macOS Gatekeeper cảnh báo ở lần chạy đầu.
 
 **Mục lục:** [Cho người dùng](#cho-người-dùng) · [Cách hoạt động](#cách-hoạt-động) · [Hướng dẫn](#hướng-dẫn) · [Cho lập trình viên](#cho-lập-trình-viên) · [Những gì chưa có](#những-gì-chưa-có)
 
@@ -37,7 +37,7 @@ Mở app là app tự chạy **Kiểm tra**, và thẻ **Kết luận** ở đ�
 
 Màn chính chỉ có khu **Kiểm tra**, khu **Trạng thái** và nút **Tắt hết & khôi phục** ở chân. Mọi mục khác (Nâng cao, Tự động, Cập nhật, Gỡ & dọn, Chẩn đoán) nằm ở trang **Cài đặt**, mở bằng nút bánh răng ở đầu cửa sổ; **← Quay lại** hoặc Esc để về. Xem [Màn chính và trang Cài đặt](docs/guide/03-ba-cong-tac.md#màn-chính-và-trang-cài-đặt).
 
-Nút X chỉ thu cửa sổ xuống khay; mở lại bằng biểu tượng khay hoặc (macOS) icon trên Dock. Muốn tắt và hoàn tác hết: biểu tượng khay → **Thoát & khôi phục**. App nhớ tính năng đang bật và tự bật lại lần sau (ô **Tự bật lại**); thoát bằng **Thoát & khôi phục** thì app quên. Có bản mới thì app hiện dải báo kèm nút **Tải**, **Xem ghi chú** và **Bỏ qua bản này**; app tự kiểm lại mỗi 24 giờ.
+Nút X chỉ thu cửa sổ xuống khay; mở lại bằng biểu tượng khay hoặc (macOS) icon trên Dock. Muốn tắt và hoàn tác hết: biểu tượng khay → **Thoát & khôi phục**. App nhớ tính năng đang bật và tự bật lại lần sau (ô **Tự bật lại**); thoát bằng **Thoát & khôi phục** thì app quên. Có bản mới thì app hiện dải báo kèm nút **Cập nhật** (bản portable là **Tải**), **Xem ghi chú** và **Bỏ qua bản này**; app tự kiểm lại mỗi 24 giờ. **Cập nhật** tải bản phát hành đã ký, kiểm chữ ký, khôi phục DNS, cài im lặng rồi tự mở lại app (Windows, bản Setup); trên macOS thì tải và kiểm file `.dmg` rồi mở nó trong Finder.
 
 Còn vài việc nhỏ: menu khay (hoặc thanh menu) có dòng trạng thái, hai công tắc có dấu tích, **Mở LunaDNS**, **Kiểm tra cập nhật**, **Tắt hết & khôi phục**. Ô **Tự chạy khi đăng nhập** (**Cài đặt → Gỡ & dọn**, mặc định tắt) mở app xuống khay mỗi lần bạn đăng nhập. **Nhớ cấu hình theo mạng** (bật sẵn) tự dùng lại cấu hình đã chạy được ở từng mạng; danh sách mạng đã lưu nằm ở **Cài đặt → Tự động**, mỗi dòng có nút **Quên**. Wi-Fi quán cà phê chưa đăng nhập (captive portal) không bị tính là "chặn Steam": app báo *"Mạng chưa thông (cần đăng nhập Wi-Fi?)"* và kiểm lại sau. Báo cáo **Chẩn đoán** liệt kê dòng hosts do phần mềm khác thêm cho các tên miền đang định tuyến. Khi cửa sổ ẩn, thu nhỏ hoặc không active, app gửi thông báo hệ thống chỉ khi một tính năng tự tắt vì lỗi hoặc mạng mới có vẻ chặn Steam (mỗi loại tối đa một lần trong 10 phút; bấm vào thông báo không mở app, hãy mở LunaDNS từ khay). Lần đầu bật thành công có dải báo nhắc thoát hẳn Steam (khay Steam → Exit) rồi mở lại. Thẻ Proxy SNI hiện dòng vàng khi proxy quá tải; các kết nối bị từ chối đi thẳng nhờ DIRECT dự phòng trong PAC.
 
@@ -116,7 +116,7 @@ Spec và kế hoạch thiết kế: `docs/superpowers/`.
 ## Những gì chưa có
 
 - **Ký số:** exe Windows chưa ký (Smart App Control trên Windows 11 có thể chặn hẳn); bản macOS ký ad-hoc, chưa notarize.
-- **Tự cập nhật:** app báo có bản mới và mở trang tải; chưa tự tải hay tự cài.
+- **Tự cập nhật:** chỉ khi bạn bấm **Cập nhật**, không bao giờ tự chạy ngầm. Bản portable vẫn mở trang Release; trên macOS bạn tự kéo app mới vào Applications.
 - **PUBG:** chưa hỗ trợ.
 - **Báo cáo chẩn đoán** hiện ghi ra Desktop.
 - **macOS:** mục Nâng cao đã có (điểm cắt, độ trễ, máy chủ DoH dựng sẵn) nhưng chưa có ô DoH **Tự nhập**. Chưa kiểm chứng mọi kết nối Steam trên macOS có theo PAC hệ thống (nên thẻ Kết luận không nói quá ở đó). Thẻ Kết luận chưa kiểm IPv6.
