@@ -8,7 +8,7 @@ Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầ
 
 Nút **Kiểm tra** (cũng tự chạy khi mở app) thử các host mẫu bằng đường mạng **gốc**, không qua LunaDNS:
 
-- Steam: `store.steampowered.com`, `steamcommunity.com`, `api.steampowered.com`, `cdn.akamai.steamstatic.com`
+- Steam: `store.steampowered.com`, `steamcommunity.com`, `api.steampowered.com`, `cdn.akamai.steamstatic.com`, `s.team`
 
 ### Thẻ Kết luận
 

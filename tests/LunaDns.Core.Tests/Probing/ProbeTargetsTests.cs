@@ -7,7 +7,7 @@ public class ProbeTargetsTests
 {
     private static readonly string[] SpecSteamHosts =
     [
-        "store.steampowered.com", "steamcommunity.com", "api.steampowered.com", "cdn.akamai.steamstatic.com",
+        "store.steampowered.com", "steamcommunity.com", "api.steampowered.com", "cdn.akamai.steamstatic.com", "s.team",
     ];
 
     [Fact]

@@ -8,7 +8,7 @@ The **Kiểm tra** (Check) zone is at the top of the window (below any banner). 
 
 The **Kiểm tra** button (it also runs by itself when the app opens) tries sample hosts over the **original** network path, not through LunaDNS:
 
-- Steam: `store.steampowered.com`, `steamcommunity.com`, `api.steampowered.com`, `cdn.akamai.steamstatic.com`
+- Steam: `store.steampowered.com`, `steamcommunity.com`, `api.steampowered.com`, `cdn.akamai.steamstatic.com`, `s.team`
 
 ### The Verdict card (Kết luận)
 

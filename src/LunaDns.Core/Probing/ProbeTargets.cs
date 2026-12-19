@@ -8,6 +8,8 @@ public static class ProbeTargets
     public static IReadOnlyList<string> Steam { get; } =
     [
         "store.steampowered.com", "steamcommunity.com", "api.steampowered.com", "cdn.akamai.steamstatic.com",
+        // 0.15.1 định tuyến link mời kết bạn s.team; không có ở đây thì Kết luận báo ổn dù link mời vẫn bị lọc SNI.
+        "s.team",
     ];
 
     public static IReadOnlyList<string> Pubg { get; } = ["prod-live-front.playbattlegrounds.com"];
