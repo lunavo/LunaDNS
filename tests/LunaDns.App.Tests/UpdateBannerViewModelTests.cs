@@ -203,10 +203,13 @@ public sealed class UpdateBannerViewModelTests
         _installer.Installed!.Dispose();
     }
 
-    [Fact]
-    public async Task No_manifest_falls_back_to_release_page()
+    /// <summary>0.15.2: NoPackage (vd. Windows ARM, manifest không có file cho máy này) không phải lỗi chữ ký.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task No_manifest_or_no_package_falls_back_to_release_page(bool noPackage)
     {
-        _download = new(DownloadOutcome.NoManifest);
+        _download = new(noPackage ? DownloadOutcome.NoPackage : DownloadOutcome.NoManifest);
         var banner = CreateSelf();
         banner.Show(Newer());
         await banner.OpenCommand.ExecuteAsync();
@@ -215,9 +218,8 @@ public sealed class UpdateBannerViewModelTests
     }
 
     [Theory]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
+    [InlineData(3)] // Invalid
+    [InlineData(4)] // HashMismatch; NoPackage (5) mở trang Release, xem No_manifest_or_no_package_falls_back_to_release_page
     public async Task Verification_failure_warns_and_installs_nothing(int outcome)
     {
         _download = new((DownloadOutcome)outcome);

@@ -115,13 +115,14 @@ internal sealed class UpdateBannerViewModel : ObservableObject
                     SetStatus(await _installer!.InstallAsync(result.Update!).ConfigureAwait(true) == UpdateInstallOutcome.Opened ? Strings.UpdateMacDragHint : null);
                     break;
                 case DownloadOutcome.NoManifest:
+                case DownloadOutcome.NoPackage: // 0.15.2: manifest hợp lệ nhưng không có gói cho máy này, không phải lỗi chữ ký
                     SetStatus(null);
                     await OpenAsync().ConfigureAwait(true);
                     break;
                 case DownloadOutcome.Network:
                     SetStatus(Strings.UpdateDownloadFailed);
                     break;
-                default: // Invalid, HashMismatch, NoPackage
+                default: // Invalid, HashMismatch
                     SetStatus(Strings.Format(nameof(Strings.UpdateVerifyFailed), latest));
                     break;
             }

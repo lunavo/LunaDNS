@@ -1517,11 +1517,19 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             UpdateBanner.Show(update, respectSkip: true);
     }
 
+    /// <summary>
+    /// 0.15.2: Windows ARM chạy bản x64 qua giả lập (Setup khai x64compatible) ⇒ theo tiến trình, không theo OS; trước đây ra
+    /// NoPackage và báo nhầm lỗi chữ ký. macOS giữ theo OS để máy Apple chip lên bản arm64.
+    /// </summary>
+    private static System.Runtime.InteropServices.Architecture UpdateArchitecture => OperatingSystem.IsMacOS()
+        ? System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
+        : System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
+
     private Task<DownloadResult> DownloadUpdateAsync(Version latest, IProgress<int> progress, CancellationToken cancellationToken)
     {
         var onUi = new Progress<int>(progress.Report);
         return Task.Run(() => new UpdateDownloader(UpdateDownloadHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, _updateFolder,
-                v => UpdatePackage.AssetName(v, OperatingSystem.IsMacOS(), System.Runtime.InteropServices.RuntimeInformation.OSArchitecture))
+                v => UpdatePackage.AssetName(v, OperatingSystem.IsMacOS(), UpdateArchitecture))
             .DownloadAsync(latest, onUi, cancellationToken), cancellationToken);
     }
 
