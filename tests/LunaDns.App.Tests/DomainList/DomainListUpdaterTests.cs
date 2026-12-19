@@ -78,6 +78,16 @@ public sealed class DomainListUpdaterTests
     }
 
     [Fact]
+    public async Task Redirect_to_plain_http_is_a_network_error_and_not_offered()
+    {
+        _http.Body = [1, 2, 3];
+        _http.FinalUri = new Uri("http://mirror.example/domains.json");
+        var check = await Create().CheckNowAsync();
+        Assert.Equal(DomainListCheckKind.NetworkError, check.Kind);
+        Assert.Empty(_sink.Offered);
+    }
+
+    [Fact]
     public async Task Oversized_body_is_cut_and_not_offered()
     {
         _http.Body = new byte[DomainListVerifier.MaxBytes + 1];
@@ -143,11 +153,13 @@ public sealed class DomainListUpdaterTests
     {
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public byte[] Body { get; set; } = [];
+        public Uri? FinalUri { get; set; }
         public int Calls { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult(new HttpResponseMessage(Status) { Content = new ByteArrayContent(Body) });
+            if (FinalUri is not null) request.RequestUri = FinalUri;
+            return Task.FromResult(new HttpResponseMessage(Status) { Content = new ByteArrayContent(Body), RequestMessage = request });
         }
     }
 }

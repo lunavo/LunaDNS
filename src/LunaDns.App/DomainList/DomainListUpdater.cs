@@ -126,6 +126,9 @@ internal sealed partial class DomainListUpdater(HttpClient http, Uri url, IDomai
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("LunaDNS", AppInfo.Version.ToString()));
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
+        // Như UpdateDownloader: redirect rời HTTPS thì coi như lỗi mạng (chữ ký vẫn là lớp bảo vệ chính).
+        if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
+            throw new HttpRequestException("Danh sách tên miền bị chuyển hướng ra ngoài HTTPS.");
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         var buffer = new byte[DomainListVerifier.MaxBytes + 1];
         var total = 0;
