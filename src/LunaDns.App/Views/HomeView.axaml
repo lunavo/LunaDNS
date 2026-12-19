@@ -67,6 +67,13 @@
                     IsVisible="{Binding Verdict.HasAction}" HorizontalAlignment="Left">
               <TextBlock Text="{Binding Verdict.ActionText}" />
             </Button>
+            <!-- 0.16 mục 4: tự dò lại của hồ sơ mạng không tìm được cấu hình: lý do ngắn và nút Dò lại -->
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowRetuneFailure}">
+              <TextBlock Classes="secondary" Text="{Binding RetuneFailureText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Command="{Binding TuneCommand}">
+                <TextBlock Text="{x:Static app:Strings.RetuneButton}" />
+              </Button>
+            </Grid>
             <!-- K4: "Vẫn không vào được?" — mỗi dòng một việc, nút trỏ về lệnh của VM -->
             <Border IsVisible="{Binding IsStillStuckOpen}" BorderBrush="{DynamicResource Brush.CardBorder}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
               <StackPanel Spacing="8">

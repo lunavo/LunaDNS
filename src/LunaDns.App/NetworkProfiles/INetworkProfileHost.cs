@@ -34,4 +34,13 @@ internal interface INetworkProfileHost
 
     /// <summary>Hiện lỗi cho người dùng.</summary>
     void ShowError(string message);
+
+    /// <summary>
+    /// Tìm cấu hình ngầm (như nút Tìm cấu hình, Dừng được). Null khi không chạy được vì đang bận.
+    /// Huỷ (đổi mạng, Dừng, hết giờ) thì ném <see cref="OperationCanceledException"/>. Không tự áp kết quả.
+    /// </summary>
+    Task<TuneResult?> TuneSilentlyAsync(CancellationToken cancellationToken);
+
+    /// <summary>Bật các công tắc trong <paramref name="remedies"/> theo đường bật hiện có (DNS trước, proxy sau).</summary>
+    Task EnableFeaturesAsync(ProbeRemedies remedies);
 }

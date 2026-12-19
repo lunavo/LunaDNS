@@ -159,6 +159,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         SaveCustomDohCommand = new AsyncCommand(SaveCustomDohAsync, OnError, () => !_isMeasuringDoh);
         ForgetNetworkCommand = new AsyncCommand(ForgetNetworkAsync, OnError);
         DismissNetworkBlockedCommand = new AsyncCommand(DismissNetworkBlockedAsync, OnError);
+        EnableNeededCommand = new AsyncCommand(EnableNeededAsync, OnError);
         ToggleRememberPerNetworkCommand = new AsyncCommand(ToggleRememberPerNetworkAsync, OnError);
         ClearNetworkProfilesCommand = new AsyncCommand(ClearNetworkProfilesAsync, OnError);
         VerdictActionCommand = new AsyncCommand(RunVerdictActionAsync, OnError);
@@ -172,6 +173,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
                 _profiles = new NetworkProfileCoordinator(store, this, TimeProvider.System,
                     _services.LoggerFactory.CreateLogger<NetworkProfileCoordinator>());
                 _profiles.Changed += RaiseNetworkProperties;
+                _profiles.Retuned += tuning => ShowMessage(Strings.Format(nameof(Strings.RetunedFormat), tuning), Tone.Info);
                 RefreshSavedNetworks();
             }
             // Theo dõi đổi mạng cả khi không mở được profiles.json: kết quả Kiểm tra/K1 cũ vẫn phải bỏ khi sang mạng khác.
@@ -338,6 +340,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public bool ShowNetworkBlockedBanner => ShowNetworkBlocked && Banners.IsShown(BannerKind.NetworkBlocked);
 
+    public bool ShowNetworkNeedsFeaturesBanner => NetworkNeedsFeaturesText is not null && Banners.IsShown(BannerKind.NetworkNeedsFeatures);
+
     public bool ShowUpdateBanner => UpdateBanner.IsVisible && Banners.IsShown(BannerKind.Update);
 
     /// <summary>Thanh thông báo chung (lỗi, báo cáo chẩn đoán, thông tin): chỉ hiện khi đang ở khe hiển thị hoặc là báo cáo (ghim).</summary>
@@ -384,6 +388,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (!HasOverflow) _overflowOpen = false;
         OnPropertyChanged(nameof(ShowResumeBanner));
         OnPropertyChanged(nameof(ShowNetworkBlockedBanner));
+        OnPropertyChanged(nameof(ShowNetworkNeedsFeaturesBanner));
         OnPropertyChanged(nameof(ShowUpdateBanner));
         OnPropertyChanged(nameof(ShowSteamHintBanner));
         if (_windowShown && ShowSteamHintBanner) SteamHint.MarkSeen();
@@ -855,6 +860,27 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public bool ShowNetworkBlocked => _profiles?.ShowBlocked ?? false;
 
+    public AsyncCommand EnableNeededCommand { get; }
+
+    /// <summary>"Mạng này cần Proxy SNI." khi Kiểm tra cho thấy mạng chỉ cần bật thêm công tắc; null khi không cần.</summary>
+    public string? NetworkNeedsFeaturesText =>
+        _profiles?.NeedsFeatures is { } needs && needs != ProbeRemedies.None
+            ? Strings.Format(nameof(Strings.NetworkNeedsFeaturesFormat), Strings.Remedies(needs))
+            : null;
+
+    /// <summary>Thẻ Kết luận: lượt tự dò lại không tìm được cấu hình, kèm lý do ngắn; null khi không có.</summary>
+    public string? RetuneFailureText =>
+        _profiles?.LastRetuneFailure is { } reason ? Strings.Format(nameof(Strings.RetuneFailedFormat), reason) : null;
+
+    public bool ShowRetuneFailure => RetuneFailureText is not null;
+
+    private void UpdateNetworkNeedsFeatures()
+    {
+        Banners.Set(BannerKind.NetworkNeedsFeatures, NetworkNeedsFeaturesText);
+        OnPropertyChanged(nameof(NetworkNeedsFeaturesText));
+        OnPropertyChanged(nameof(ShowNetworkNeedsFeaturesBanner));
+    }
+
     public bool CanForgetNetwork => _profiles?.HasProfile ?? false;
 
     public bool RememberPerNetwork => _services.Settings.RememberPerNetwork;
@@ -881,8 +907,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         OnPropertyChanged(nameof(ShowNetworkBlocked));
         Banners.Set(BannerKind.NetworkBlocked, ShowNetworkBlocked ? Strings.NetworkBlockedBanner : null);
         _notifications?.NetworkBlockedQueued(ShowNetworkBlocked);
+        UpdateNetworkNeedsFeatures();
+        OnPropertyChanged(nameof(RetuneFailureText));
+        OnPropertyChanged(nameof(ShowRetuneFailure));
         OnPropertyChanged(nameof(CanForgetNetwork));
     }
+
+    private Task EnableNeededAsync() => _profiles?.EnableNeededAsync() ?? Task.CompletedTask;
 
     private Task ForgetNetworkAsync()
     {
@@ -937,6 +968,72 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     Task INetworkProfileHost.RunBusyAsync(Func<Task> work) => RunBusyAsync(Features, work);
 
     void INetworkProfileHost.ShowError(string message) => ShowMessage(message, Tone.Error);
+
+    /// <summary>
+    /// Tự dò lại của hồ sơ mạng (0.16 mục 4): như nút Tìm cấu hình (Dừng được, tối đa 60 giây) nhưng không tự áp;
+    /// coordinator áp và lưu hồ sơ. Đang bận thì trả null.
+    /// </summary>
+    async Task<TuneResult?> INetworkProfileHost.TuneSilentlyAsync(CancellationToken cancellationToken)
+    {
+        if (_disposed || ((INetworkProfileHost)this).IsBusy) return null;
+        TuneResult? result = null;
+        await RunBusyAsync([], async () =>
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TuneTimeout);
+            _cancelTune = cts.Cancel;
+            IsTuning = true;
+            TuneStatus = Strings.TuneMeasuringDoh;
+            try
+            {
+                var progress = new Progress<TuneProgress>(p =>
+                {
+                    if (_isTuning && !_applyingTune) TuneStatus = TuneText.Progress(p);
+                });
+                var token = cts.Token;
+                TuneRun run;
+                try
+                {
+                    run = await Task.Run(() => _services.TuneAsync(progress, token));
+                }
+                catch (OperationCanceledException)
+                {
+                    TuneStatus = Strings.TuneCancelled;
+                    throw;
+                }
+                if (token.IsCancellationRequested)
+                {
+                    TuneStatus = Strings.TuneCancelled;
+                    throw new OperationCanceledException(token);
+                }
+                if (run.ResolvedCustom is { } resolved)
+                    SaveSettings(s => s.CustomDoh?.Endpoint == resolved.Endpoint ? s with { CustomDoh = resolved } : s);
+                if (run.Summary is not null) _summary = run.Summary; // RunBusyAsync gọi ShowSummary khi xong
+                TuneStatus = run.Result switch
+                {
+                    { Doh: { } doh, Candidate: { } candidate } => TuneText.Chosen(doh, candidate),
+                    { Outcome: TuneOutcome.DohFailed } => Strings.TuneDohFailed,
+                    var r => Strings.Format(nameof(Strings.TuneNothingWorkedFormat), string.Join(", ", r.FailingHosts)),
+                };
+                result = run.Result;
+            }
+            finally
+            {
+                _cancelTune = null;
+                IsTuning = false;
+            }
+        });
+        return result;
+    }
+
+    /// <summary>Nút "Bật" của banner "Mạng này cần …": đường bật như Áp dụng đề xuất (DNS trước, proxy sau).</summary>
+    Task INetworkProfileHost.EnableFeaturesAsync(ProbeRemedies remedies) => RunBusyAsync(Features, async () =>
+    {
+        foreach (var card in Features) card.SetError(string.Empty);
+        var enabled = await _enabler.EnableMissingAsync(remedies, _services.Features.Status);
+        ShowFailures(enabled.Select(Failure));
+        RequestRoute();
+    });
 
     /// <summary>Dựng bốn dòng của khu Tên miền theo lựa chọn của nơi giữ thật (macOS: dịch vụ nền), hỏi không được thì theo settings.json.</summary>
     public async Task LoadDomainsAsync()
@@ -1031,6 +1128,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     private Task StopTuneAsync()
     {
+        _profiles?.OnTuneStopped(); // người dùng không muốn dò trên mạng này: không tự dò lại trong lần chạy app
         _cancelTune?.Invoke();
         return Task.CompletedTask;
     }
@@ -1719,6 +1817,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _shown = (status.DnsRouting, status.SniProxy, availability, outdated);
         UpdateOverall(status);
         UpdateResume();
+        UpdateNetworkNeedsFeatures(); // người dùng tự bật công tắc còn thiếu: banner "Mạng này cần …" tự gọn lại
     }
 
     /// <summary>

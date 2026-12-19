@@ -10,6 +10,7 @@ internal enum BannerKind
     Report,
     Error,
     NetworkBlocked,
+    NetworkNeedsFeatures,
     Resume,
     Update,
     SteamHint,
@@ -19,7 +20,7 @@ internal enum BannerKind
 internal sealed record BannerEntry(BannerKind Kind, string Text);
 
 /// <summary>
-/// Mỗi lúc một banner: lỗi > mạng bị chặn > tiếp tục > cập nhật > thông tin. Phần còn lại là Overflow ("+N thông báo").
+/// Mỗi lúc một banner: lỗi > mạng bị chặn > mạng cần bật công tắc > tiếp tục > cập nhật > thông tin. Phần còn lại là Overflow ("+N thông báo").
 /// Không phụ thuộc Avalonia; từng banner vẫn giữ nút/lệnh riêng, hàng đợi chỉ quyết định cái nào hiện.
 /// </summary>
 internal sealed class BannerQueue

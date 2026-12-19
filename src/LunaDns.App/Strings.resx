@@ -296,7 +296,21 @@
   <data name="NetworkSavedFormat" xml:space="preserve"><value>Mạng: {0} — có cấu hình đã lưu ({1})</value></data>
   <data name="NetworkNotSavedFormat" xml:space="preserve"><value>Mạng: {0} — chưa có cấu hình đã lưu</value></data>
   <data name="NetworkAppliedFormat" xml:space="preserve"><value>Mạng: {0} — đã dùng cấu hình đã lưu ({1})</value></data>
-  <data name="NetworkBlockedBanner" xml:space="preserve"><value>Mạng mới có vẻ chặn Steam.</value></data>
+  <data name="NetworkBlockedBanner" xml:space="preserve"><value>Mạng này có vẻ chặn Steam.</value></data>
+  <data name="NetworkNeedsFeaturesFormat" xml:space="preserve"><value>Mạng này cần {0}.</value></data>
+  <data name="RemedyDns" xml:space="preserve"><value>Định tuyến DNS</value></data>
+  <data name="RemedySni" xml:space="preserve"><value>Proxy SNI</value></data>
+  <data name="RemedyBoth" xml:space="preserve"><value>Định tuyến DNS và Proxy SNI</value></data>
+  <data name="EnableNeededButton" xml:space="preserve"><value>Bật</value></data>
+  <data name="RetunedFormat" xml:space="preserve"><value>Đã đổi cấu hình cho mạng này: {0}.</value></data>
+  <data name="RetuneFailedFormat" xml:space="preserve"><value>Tự dò lại chưa tìm được cấu hình. {0}</value></data>
+  <data name="RetuneButton" xml:space="preserve"><value>Dò lại</value></data>
+  <data name="HandshakeConnectTimeout" xml:space="preserve"><value>kết nối quá hạn</value></data>
+  <data name="HandshakeConnectRefused" xml:space="preserve"><value>bị từ chối</value></data>
+  <data name="HandshakeReset" xml:space="preserve"><value>bị ngắt</value></data>
+  <data name="HandshakeTlsTimeout" xml:space="preserve"><value>bắt tay TLS quá hạn</value></data>
+  <data name="HandshakeCertInvalid" xml:space="preserve"><value>chứng chỉ sai</value></data>
+  <data name="HandshakeOther" xml:space="preserve"><value>lỗi khác</value></data>
   <data name="ForgetNetwork" xml:space="preserve"><value>Quên mạng này</value></data>
   <data name="RememberPerNetworkSwitch" xml:space="preserve"><value>Nhớ cấu hình theo mạng</value></data>
   <data name="RememberPerNetworkHint" xml:space="preserve"><value>Lưu cấu hình đã chạy được cho từng mạng (nhận theo router) và tự dùng lại khi quay lại mạng đó.</value></data>
@@ -349,7 +363,7 @@
   <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
   <data name="NotifyFeatureStoppedTitle" xml:space="preserve"><value>LunaDNS đã tự tắt một tính năng</value></data>
   <data name="NotifyResumeFailedTitle" xml:space="preserve"><value>LunaDNS không tự bật lại được</value></data>
-  <data name="NotifyNetworkBlockedTitle" xml:space="preserve"><value>Mạng mới có vẻ chặn Steam</value></data>
+  <data name="NotifyNetworkBlockedTitle" xml:space="preserve"><value>Mạng này có vẻ chặn Steam</value></data>
   <data name="NotifyNetworkBlockedBody" xml:space="preserve"><value>LunaDNS chưa kết nối được Steam qua mạng này.</value></data>
   <data name="SteamRestartHint" xml:space="preserve"><value>Thoát hẳn Steam (khay Steam → Exit) rồi mở lại để Steam dùng đường mới.</value></data>
   <data name="SteamRestartOpenButton" xml:space="preserve"><value>Mở Steam</value></data>

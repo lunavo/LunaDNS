@@ -82,6 +82,8 @@ public sealed class MainWindowLayoutTests
     [InlineData("{Binding ShowServiceSetup}")]
     [InlineData("{Binding ShowResumeBanner}")]
     [InlineData("{Binding ShowNetworkBlockedBanner}")]
+    [InlineData("{Binding ShowNetworkNeedsFeaturesBanner}")]
+    [InlineData("{Binding EnableNeededCommand}")]
     [InlineData("{Binding ShowMessageBanner}")]
     [InlineData("{Binding ShowUpdateBanner}")]
     [InlineData("{Binding UpdateBanner.ReleaseNotesCommand}")]
@@ -96,6 +98,7 @@ public sealed class MainWindowLayoutTests
     [InlineData("Home", "{Binding CheckCommand}", "ZoneCheck", "ZoneStatus")]
     [InlineData("Home", "{Binding VerdictActionCommand}", "ZoneCheck", "ZoneStatus")] // K2: nút chính của thẻ Kết luận (Dừng dò cũng ở đây)
     [InlineData("Home", "{Binding StillStuckItems}", "ZoneCheck", "ZoneStatus")]
+    [InlineData("Home", "{Binding RetuneFailureText}", "ZoneCheck", "ZoneStatus")] // 0.16: lý do tự dò lại + nút Dò lại ở thẻ Kết luận
     [InlineData("Home", "{Binding ProbeLines}", "ZoneCheck", "ZoneStatus")]
     [InlineData("Home", "{Binding OpenLogFolderCommand}", "ZoneCheck", "ZoneStatus")] // menu "…" của thẻ Kết luận
     [InlineData("Home", "{Binding DiagnosticsCommand}", "ZoneCheck", "ZoneStatus")]

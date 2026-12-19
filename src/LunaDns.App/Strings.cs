@@ -69,6 +69,28 @@ internal static class Strings
     public static string NetworkNotSavedFormat => Get(nameof(NetworkNotSavedFormat));
     public static string NetworkAppliedFormat => Get(nameof(NetworkAppliedFormat));
     public static string NetworkBlockedBanner => Get(nameof(NetworkBlockedBanner));
+    public static string NetworkNeedsFeaturesFormat => Get(nameof(NetworkNeedsFeaturesFormat));
+    public static string RemedyDns => Get(nameof(RemedyDns));
+    public static string RemedySni => Get(nameof(RemedySni));
+    public static string RemedyBoth => Get(nameof(RemedyBoth));
+    public static string EnableNeededButton => Get(nameof(EnableNeededButton));
+    public static string RetunedFormat => Get(nameof(RetunedFormat));
+    public static string RetuneFailedFormat => Get(nameof(RetuneFailedFormat));
+    public static string RetuneButton => Get(nameof(RetuneButton));
+    public static string HandshakeConnectTimeout => Get(nameof(HandshakeConnectTimeout));
+    public static string HandshakeConnectRefused => Get(nameof(HandshakeConnectRefused));
+    public static string HandshakeReset => Get(nameof(HandshakeReset));
+    public static string HandshakeTlsTimeout => Get(nameof(HandshakeTlsTimeout));
+    public static string HandshakeCertInvalid => Get(nameof(HandshakeCertInvalid));
+    public static string HandshakeOther => Get(nameof(HandshakeOther));
+
+    /// <summary>"Định tuyến DNS" / "Proxy SNI" / "Định tuyến DNS và Proxy SNI" cho banner "Mạng này cần …".</summary>
+    public static string Remedies(ProbeRemedies remedies) => remedies switch
+    {
+        ProbeRemedies.DnsRouting => RemedyDns,
+        ProbeRemedies.SniProxy => RemedySni,
+        _ => RemedyBoth,
+    };
     public static string ForgetNetwork => Get(nameof(ForgetNetwork));
     public static string RememberPerNetworkSwitch => Get(nameof(RememberPerNetworkSwitch));
     public static string RememberPerNetworkHint => Get(nameof(RememberPerNetworkHint));

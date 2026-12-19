@@ -10,7 +10,8 @@ namespace LunaDns.App.NetworkProfiles;
 
 /// <summary>
 /// Hồ sơ theo mạng (spec 2026-11-28). Chạy trên luồng UI. Mạng có hồ sơ: áp tổ hợp đã lưu. Mạng mới hoặc hồ sơ cũ (Stale):
-/// Kiểm tra ngầm nhóm Steam, đạt thì lưu, bị chặn thì hiện banner. Đang bận thì bỏ lượt, chạy lại khi hết bận.
+/// Kiểm tra ngầm nhóm Steam (<see cref="NetworkCheck"/>): đạt thì lưu; chỉ cần bật công tắc thì hiện banner "Mạng này cần …"
+/// và giữ hồ sơ; bị chặn thì đánh dấu hồ sơ cũ, hiện banner và tự dò lại một lần. Đang bận thì bỏ lượt, chạy lại khi hết bận.
 /// <see cref="Dispose"/> (khi thoát app) huỷ hẹn giờ kiểm lại và lượt kiểm tra kết nối đang chạy.
 /// </summary>
 internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore store, INetworkProfileHost host, TimeProvider time, ILogger logger)
@@ -26,12 +27,26 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
     private int _recheckAttempt;
     private static readonly TimeSpan FirstRecheck = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan MaxRecheck = TimeSpan.FromMinutes(10);
+    private ProbeRemedies _needs;
+    // Mạng (NetworkId.Value) đã tự dò lại, hoặc người dùng đã bấm Dừng dò, trong lần chạy app này: không tự dò lại nữa.
+    private readonly HashSet<string> _retuned = new(StringComparer.Ordinal);
+    private NetworkId? _retunePending;
+    private CancellationTokenSource? _retune;
 
     public NetworkSnapshot? Network { get; private set; }
 
     public bool ShowBlocked { get; private set; }
 
+    /// <summary>Công tắc mạng hiện tại cần bật thêm (Kiểm tra gần nhất là NeedsFeatures), trừ những gì đã bật; None ⇒ không banner.</summary>
+    public ProbeRemedies NeedsFeatures => _needs & ~host.Status.Remedies;
+
+    /// <summary>Lý do ngắn khi lượt tự dò lại không tìm được cấu hình ("host: lý do"), cho thẻ Kết luận; null nếu không có.</summary>
+    public string? LastRetuneFailure { get; private set; }
+
     public event Action? Changed;
+
+    /// <summary>Tự dò lại tìm được và đã áp: chữ tổ hợp mới (<see cref="TuningText.Summary"/>) cho banner thông tin.</summary>
+    public event Action<string>? Retuned;
 
     /// <summary>Mạng hiện tại đã có hồ sơ: hiện nút Quên mạng này.</summary>
     public bool HasProfile => Network is { } net && store.Find(net.Id.Value) is not null;
@@ -48,28 +63,28 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         }
     }
 
-    public static bool Passes(IReadOnlyList<ProbeResult> results, bool sniProxyOn)
-    {
-        ArgumentNullException.ThrowIfNull(results);
-        var steam = results.Where(r => ProbeTargets.Steam.Contains(r.Host, StringComparer.OrdinalIgnoreCase)).ToList();
-        return steam.Count > 0 && steam.All(r => r.Verdict == ProbeVerdict.Ok || (sniProxyOn && r.Verdict == ProbeVerdict.SniFiltered));
-    }
-
     public Task OnNetworkChangedAsync(NetworkSnapshot? snapshot)
     {
         if (_disposed) return Task.CompletedTask;
         _run?.Cancel();
         CancelRecheck();
         CancelConnectivity();
+        CancelRetune();
         _handled = null;
         Network = snapshot;
         _applied = false;
         ShowBlocked = false;
+        _needs = ProbeRemedies.None;
+        LastRetuneFailure = null;
         Changed?.Invoke();
         return HandleAsync();
     }
 
-    public Task OnBusyEndedAsync() => Network?.Id == _handled || _recheck is not null ? Task.CompletedTask : HandleAsync();
+    public Task OnBusyEndedAsync()
+    {
+        if (_retunePending is { } pending && pending == Network?.Id) return RetuneIfPendingAsync();
+        return Network?.Id == _handled || _recheck is not null ? Task.CompletedTask : HandleAsync();
+    }
 
     public void Dispose()
     {
@@ -78,6 +93,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         _run?.Cancel();
         CancelRecheck();
         CancelConnectivity();
+        CancelRetune();
         _lifetime.Cancel();
         _lifetime.Dispose();
     }
@@ -109,6 +125,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
             if (ReferenceEquals(_run, run)) _run = null;
         }
         Changed?.Invoke();
+        await RetuneIfPendingAsync(); // thường đã chạy từ OnBusyEndedAsync khi RunBusyAsync xong; còn hẹn thì chạy ở đây
     }
 
     private async Task ApplyAsync(NetworkSnapshot net, NetworkProfile profile, CancellationToken token)
@@ -153,18 +170,33 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         _handled = net.Id;
         await RecordAsync(net, results);
         Changed?.Invoke();
+        await RetuneIfPendingAsync(); // Kiểm tra của người dùng còn trong RunBusyAsync: hẹn đến OnBusyEndedAsync
     }
 
     private async Task RecordAsync(NetworkSnapshot net, IReadOnlyList<ProbeResult> results)
     {
-        if (Passes(results, host.Status.SniProxy))
+        var check = NetworkCheck.Classify(results, host.Status);
+        switch (check.Kind)
         {
-            if (await host.GetTuningAsync() is { } tuning) Save(net, tuning.Doh, tuning.Candidate);
-            ShowBlocked = false;
-            CancelRecheck();
-            LogSaved(logger, net.Id.Short);
-            return;
+            case NetworkCheckKind.NotApplicable:
+                return;
+            case NetworkCheckKind.Passes:
+                if (await host.GetTuningAsync() is { } tuning) Save(net, tuning.Doh, tuning.Candidate);
+                ShowBlocked = false;
+                _needs = ProbeRemedies.None;
+                LastRetuneFailure = null;
+                CancelRecheck();
+                LogSaved(logger, net.Id.Short);
+                return;
+            case NetworkCheckKind.NeedsFeatures:
+                // L1: chỉ cần bật công tắc, hồ sơ vẫn đúng; không cần bước kiểm tra kết nối D7 vì đã có host Steam vào được.
+                _needs = check.Missing;
+                ShowBlocked = false;
+                CancelRecheck();
+                LogNeedsFeatures(logger, net.Id.Short, check.Missing.ToString());
+                return;
         }
+        _needs = ProbeRemedies.None;
         // D7: chưa ra được Internet (captive portal, Wi-Fi chưa đăng nhập) thì không kết luận "bị chặn Steam".
         // Đổi mạng hoặc thoát app thì huỷ lượt kiểm tra kết nối, không kết luận gì.
         if (await CheckConnectivityAsync() is not { } connectivity || Network?.Id != net.Id) return;
@@ -177,9 +209,157 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
             return;
         }
         CancelRecheck();
-        if (store.Find(net.Id.Value) is not null) Guard(net, () => store.MarkStale(net.Id.Value));
+        if (store.Find(net.Id.Value) is not null)
+        {
+            Guard(net, () => store.MarkStale(net.Id.Value));
+            _retunePending = net.Id; // tự dò lại một lần, khi hết bận
+        }
         ShowBlocked = true;
         LogBlocked(logger, net.Id.Short);
+    }
+
+    /// <summary>
+    /// Tự dò lại một lần (0.16 mục 4) cho mạng có hồ sơ vừa bị đánh dấu cũ: Nhớ theo mạng bật, có công tắc bật, chưa dò lại
+    /// hay bấm Dừng dò trên mạng này trong lần chạy app, không bận. Đang bận thì giữ hẹn đến <see cref="OnBusyEndedAsync"/>.
+    /// </summary>
+    private async Task RetuneIfPendingAsync()
+    {
+        if (_disposed || _retunePending is not { } id) return;
+        if (Network is not { } net || net.Id != id || !host.RememberPerNetwork || host.Status.Remedies == ProbeRemedies.None
+            || _retuned.Contains(id.Value) || store.Find(id.Value) is not { Stale: true })
+        {
+            _retunePending = null;
+            return;
+        }
+        if (host.IsBusy) return;
+        _retunePending = null;
+        _retuned.Add(id.Value);
+        var source = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        Interlocked.Exchange(ref _retune, source)?.Cancel();
+        TuneResult? result;
+        bool cancelled;
+        try
+        {
+            result = await host.TuneSilentlyAsync(source.Token);
+            cancelled = source.IsCancellationRequested;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogRunFailed(logger, net.Id.Short, ex.GetType().Name);
+            return;
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _retune, null, source);
+            source.Dispose();
+        }
+        if (cancelled || _disposed || Network?.Id != id) return;
+        if (result is null)
+        {
+            // Host bận (việc khác chen vào): chưa dò được, hẹn lại đến lúc hết bận.
+            _retuned.Remove(id.Value);
+            _retunePending = id;
+            return;
+        }
+        if (result.Doh is { } doh && result.Candidate is { } candidate)
+        {
+            await host.RunBusyAsync(() => ApplyRetuneAsync(net, doh, candidate));
+        }
+        else
+        {
+            LastRetuneFailure = RetuneFailure(result);
+            LogRetuneFailed(logger, net.Id.Short, result.Outcome.ToString());
+        }
+        Changed?.Invoke();
+    }
+
+    private async Task ApplyRetuneAsync(NetworkSnapshot net, DohProvider doh, TuneCandidate candidate)
+    {
+        var current = await host.GetTuningAsync();
+        if (_disposed || Network?.Id != net.Id) return;
+        if (current is not { } c || c.Doh != doh || c.Candidate != candidate)
+        {
+            var applied = await host.ApplyTuningAsync(doh, candidate);
+            if (!applied.Success)
+            {
+                LogApplyFailed(logger, net.Id.Short);
+                host.ShowError(applied.Message ?? Strings.UnexpectedError);
+                return;
+            }
+        }
+        Save(net, doh, candidate);
+        if (Network?.Id != net.Id) return;
+        _applied = true;
+        ShowBlocked = false;
+        LastRetuneFailure = null;
+        LogRetuned(logger, net.Id.Short);
+        Retuned?.Invoke(TuningText.Summary(doh, candidate));
+    }
+
+    /// <summary>"host: lý do" của host đầu tiên còn lỗi, theo lần thử gần nhất của host đó.</summary>
+    private static string RetuneFailure(TuneResult result)
+    {
+        if (result.Outcome == TuneOutcome.DohFailed) return Strings.TuneDohFailed;
+        var attempts = result.Attempts ?? [];
+        var host = (result.FailingHosts.Count > 0 ? result.FailingHosts[0] : null)
+            ?? attempts.SelectMany(a => a.Hosts).FirstOrDefault(h => !h.Outcome.Success)?.Host;
+        if (host is null) return Strings.HandshakeOther;
+        var failure = attempts.Reverse().SelectMany(a => a.Hosts)
+            .FirstOrDefault(h => !h.Outcome.Success && string.Equals(h.Host, host, StringComparison.OrdinalIgnoreCase))?.Outcome.Failure
+            ?? HandshakeFailure.Other;
+        return $"{host}: {Reason(failure)}";
+    }
+
+    private static string Reason(HandshakeFailure failure) => failure switch
+    {
+        HandshakeFailure.ConnectTimeout => Strings.HandshakeConnectTimeout,
+        HandshakeFailure.ConnectRefused => Strings.HandshakeConnectRefused,
+        HandshakeFailure.ConnectReset or HandshakeFailure.TlsReset => Strings.HandshakeReset,
+        HandshakeFailure.TlsTimeout => Strings.HandshakeTlsTimeout,
+        HandshakeFailure.CertInvalid => Strings.HandshakeCertInvalid,
+        _ => Strings.HandshakeOther,
+    };
+
+    private void CancelRetune()
+    {
+        _retunePending = null;
+        try
+        {
+            Interlocked.Exchange(ref _retune, null)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Lượt dò vừa xong và đã dọn nguồn huỷ.
+        }
+    }
+
+    /// <summary>Người dùng bấm Dừng dò: mạng hiện tại không tự dò lại trong lần chạy app này.</summary>
+    public void OnTuneStopped()
+    {
+        if (Network is not { } net) return;
+        _retuned.Add(net.Id.Value);
+        if (_retunePending == net.Id) _retunePending = null;
+    }
+
+    /// <summary>
+    /// Nút "Bật" của banner "Mạng này cần …": mạng có hồ sơ thì áp tổ hợp của hồ sơ, rồi bật đúng các công tắc còn thiếu.
+    /// Không tự bật khi người dùng chưa bấm.
+    /// </summary>
+    public async Task EnableNeededAsync()
+    {
+        var needed = NeedsFeatures;
+        if (_disposed || Network is not { } net || needed == ProbeRemedies.None) return;
+        await host.RunBusyAsync(async () =>
+        {
+            if (store.Find(net.Id.Value) is { } profile) await ApplyAsync(net, profile, CancellationToken.None);
+            if (_disposed || Network?.Id != net.Id) return;
+            await host.EnableFeaturesAsync(needed);
+        });
+        Changed?.Invoke(); // NeedsFeatures tự trừ công tắc đã bật; bật lỗi thì banner còn
     }
 
     /// <summary>Null khi lượt kiểm tra bị huỷ (đổi mạng, thoát app).</summary>
@@ -260,6 +440,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         if (Network is not { } net || !host.RememberPerNetwork) return;
         Save(net, doh, candidate);
         ShowBlocked = false;
+        LastRetuneFailure = null;
         Changed?.Invoke();
     }
 
@@ -349,4 +530,13 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: Kiểm tra bị chặn")]
     private static partial void LogBlocked(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: cần bật thêm {Remedies}, hồ sơ giữ nguyên")]
+    private static partial void LogNeedsFeatures(ILogger logger, string network, string remedies);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: tự dò lại đã tìm được và áp cấu hình mới")]
+    private static partial void LogRetuned(ILogger logger, string network);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hồ sơ mạng {Network}: tự dò lại không tìm được ({Outcome})")]
+    private static partial void LogRetuneFailed(ILogger logger, string network, string outcome);
 }

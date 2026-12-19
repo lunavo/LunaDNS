@@ -79,12 +79,6 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         Assert.True(_coordinator.ShowBlocked);
     }
 
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void SniFiltered_PassesOnlyWithProxy(bool proxyOn, bool expected) =>
-        Assert.Equal(expected, NetworkProfileCoordinator.Passes(All(ProbeVerdict.SniFiltered), proxyOn));
-
     [Fact]
     public async Task Busy_SkipsThenRunsWhenBusyEnds()
     {
@@ -467,6 +461,361 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         Assert.True(_store.Find(Home.Id.Value)!.Stale);
     }
 
+    // ---- 0.16 mục 4: "cần bật" khác "hồ sơ cũ" (L1) ----
+
+    private static readonly FeatureStatus Off = new(false, false, false, null, 0);
+
+    /// <summary>L1: công tắc tắt hết, store/community bị lọc SNI, api/cdn vào được.</summary>
+    private static IReadOnlyList<ProbeResult> StoreAndCommunityFiltered() =>
+        [.. ProbeTargets.Steam.Select((h, i) => new ProbeResult(h, i < 2 ? ProbeVerdict.SniFiltered : ProbeVerdict.Ok, [], [], false))];
+
+    [Fact]
+    public async Task L1_KnownNetwork_SwitchesOff_SniFiltered_NeedsFeatures_NotStale()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        await _coordinator.OnCheckCompletedAsync(StoreAndCommunityFiltered());
+
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+        Assert.False(_coordinator.ShowBlocked);
+        Assert.Equal(ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy, _coordinator.NeedsFeatures);
+        Assert.Equal(0, _host.ConnectivityCalls); // không cần bước kết nối D7
+        Assert.Empty(_host.TuneCalls);
+    }
+
+    [Fact]
+    public async Task L1_Unreachable_StillMarksStale_AndShowsBlocked()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+        Assert.True(_coordinator.ShowBlocked);
+        Assert.Equal(ProbeRemedies.None, _coordinator.NeedsFeatures);
+    }
+
+    [Fact]
+    public async Task NeedsFeatures_ClearedWhenCheckPasses_OrNetworkChanges()
+    {
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+        await _coordinator.OnCheckCompletedAsync(StoreAndCommunityFiltered());
+        Assert.NotEqual(ProbeRemedies.None, _coordinator.NeedsFeatures);
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Ok));
+        Assert.Equal(ProbeRemedies.None, _coordinator.NeedsFeatures);
+
+        await _coordinator.OnCheckCompletedAsync(StoreAndCommunityFiltered());
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        Assert.Equal(ProbeRemedies.None, _coordinator.NeedsFeatures);
+    }
+
+    [Fact]
+    public async Task NeedsFeatures_ShrinksWhenUserTurnsASwitchOn()
+    {
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+        await _coordinator.OnCheckCompletedAsync(StoreAndCommunityFiltered());
+
+        _host.Status = new FeatureStatus(true, false, false, null, 0);
+
+        Assert.Equal(ProbeRemedies.SniProxy, _coordinator.NeedsFeatures);
+    }
+
+    [Fact]
+    public async Task EnableNeeded_AppliesProfileThenTurnsOnMissingSwitches()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+        await _coordinator.OnCheckCompletedAsync(StoreAndCommunityFiltered());
+
+        await _coordinator.EnableNeededAsync();
+
+        Assert.Equal((DohProvider.Google, Mid), Assert.Single(_host.Applied));
+        Assert.Equal(ProbeRemedies.DnsRouting | ProbeRemedies.SniProxy, Assert.Single(_host.Enabled));
+        Assert.Equal(ProbeRemedies.None, _coordinator.NeedsFeatures);
+        Assert.Equal(["apply", "enable"], _host.Order);
+    }
+
+    [Fact]
+    public async Task EnableNeeded_WithoutProfile_OnlyTurnsOnSwitches()
+    {
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await _coordinator.OnCheckCompletedAsync([new ProbeResult(ProbeTargets.Steam[0], ProbeVerdict.DnsPoisoned, [], [], false)]);
+
+        await _coordinator.EnableNeededAsync();
+
+        Assert.Empty(_host.Applied);
+        Assert.Equal(ProbeRemedies.DnsRouting, Assert.Single(_host.Enabled));
+    }
+
+    [Fact]
+    public async Task EnableNeeded_WhenNothingNeeded_DoesNothing()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        await _coordinator.EnableNeededAsync();
+
+        Assert.Empty(_host.Applied);
+        Assert.Empty(_host.Enabled);
+    }
+
+    // ---- 0.16 mục 4: tự dò lại một lần ----
+
+    private static readonly TuneCandidate Found = new(new HelloSplit(SplitMode.FirstByte, Records: false), 20);
+
+    private static TuneResult FoundResult() =>
+        new(TuneOutcome.Found, DohProvider.Quad9, Found, ProbeRemedies.None, [], [], []);
+
+    private static TuneResult NothingWorked(HandshakeFailure failure) =>
+        new(TuneOutcome.NothingWorked, DohProvider.Cloudflare, null, ProbeRemedies.None, [], ["steamcommunity.com"], [],
+        [
+            new TuneAttempt(Mid,
+            [
+                new TuneHostOutcome("store.steampowered.com", HandshakeOutcome.Ok(System.Net.Sockets.AddressFamily.InterNetwork, TimeSpan.FromMilliseconds(80))),
+                new TuneHostOutcome("steamcommunity.com", new HandshakeOutcome(failure, System.Net.Sockets.AddressFamily.InterNetwork, TimeSpan.FromSeconds(3))),
+            ]),
+        ]);
+
+    [Fact]
+    public async Task Blocked_KnownNetwork_RetunesOnce_PerNetworkPerRun()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(NothingWorked(HandshakeFailure.ConnectTimeout));
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.TuneCalls);
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        await _coordinator.OnBusyEndedAsync();
+        Assert.Single(_host.TuneCalls); // cùng mạng, cùng lần chạy
+
+        await _coordinator.OnNetworkChangedAsync(null);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.TuneCalls); // quay lại mạng cũ vẫn không dò lại
+    }
+
+    [Fact]
+    public async Task Blocked_NewNetwork_DoesNotRetune()
+    {
+        await _coordinator.OnNetworkChangedAsync(null);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+
+        Assert.True(_coordinator.ShowBlocked);
+        Assert.Empty(_host.TuneCalls);
+    }
+
+    [Fact]
+    public async Task StaleProfile_BackgroundCheckBlocked_RetunesAndSaves()
+    {
+        Save(Home, DohProvider.Google, Mid, stale: true);
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+
+        await _coordinator.OnNetworkChangedAsync(Home);
+
+        Assert.Single(_host.TuneCalls);
+        Assert.Contains((DohProvider.Quad9, Found), _host.Applied);
+        var saved = _store.Find(Home.Id.Value)!;
+        Assert.False(saved.Stale);
+        Assert.Equal((DohProvider.Quad9, Found), (saved.Doh, saved.Candidate));
+    }
+
+    [Fact]
+    public async Task Retune_NotWhenRememberOff_OrNoSwitchOn()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Home);
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+        Assert.Empty(_host.TuneCalls);
+
+        _host.Status = new FeatureStatus(true, true, false, 18080, 0);
+        _host.Remember = false;
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        await _coordinator.OnBusyEndedAsync();
+        Assert.Empty(_host.TuneCalls);
+    }
+
+    [Fact]
+    public async Task Retune_NotAfterUserStoppedATuneOnThatNetwork()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        Save(Phone, DohProvider.Google, Mid);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(NothingWorked(HandshakeFailure.Other));
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _coordinator.OnTuneStopped();
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Empty(_host.TuneCalls);
+
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.TuneCalls); // chỉ mạng đã bấm Dừng
+    }
+
+    [Fact]
+    public async Task Retune_WaitsUntilBusyEnds()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        _host.Busy = true; // như MainViewModel: Kiểm tra của người dùng còn đang chạy
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Empty(_host.TuneCalls);
+
+        _host.Busy = false;
+        await _coordinator.OnBusyEndedAsync();
+        Assert.Single(_host.TuneCalls);
+        await _coordinator.OnBusyEndedAsync();
+        Assert.Single(_host.TuneCalls);
+    }
+
+    [Fact]
+    public async Task Retune_HostBusyReturnsNull_TriesAgainWhenBusyEnds()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(null);
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.TuneCalls);
+
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        await _coordinator.OnBusyEndedAsync();
+
+        Assert.Equal(2, _host.TuneCalls.Count);
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+    }
+
+    [Fact]
+    public async Task Retune_Found_AppliesSavesAndRaisesRetuned()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        var retuned = new List<string>();
+        _coordinator.Retuned += retuned.Add;
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.Equal((DohProvider.Quad9, Found), _host.Applied[^1]);
+        Assert.False(_store.Find(Home.Id.Value)!.Stale);
+        Assert.False(_coordinator.ShowBlocked);
+        Assert.Null(_coordinator.LastRetuneFailure);
+        Assert.Equal(TuningText.Summary(DohProvider.Quad9, Found), Assert.Single(retuned));
+    }
+
+    [Fact]
+    public async Task Retune_FoundButApplyFails_KeepsStale_ShowsError()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(FoundResult());
+        _host.ApplyResult = new TuningApplyResult(false, Strings.DaemonNeedsUpdate);
+        var retuned = 0;
+        _coordinator.Retuned += _ => retuned++;
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+        Assert.Contains(Strings.DaemonNeedsUpdate, _host.Errors);
+        Assert.Equal(0, retuned);
+    }
+
+    [Theory]
+    [InlineData(HandshakeFailure.ConnectTimeout, "kết nối quá hạn")]
+    [InlineData(HandshakeFailure.ConnectRefused, "bị từ chối")]
+    [InlineData(HandshakeFailure.ConnectReset, "bị ngắt")]
+    [InlineData(HandshakeFailure.TlsReset, "bị ngắt")]
+    [InlineData(HandshakeFailure.TlsTimeout, "bắt tay TLS quá hạn")]
+    [InlineData(HandshakeFailure.CertInvalid, "chứng chỉ sai")]
+    [InlineData(HandshakeFailure.Other, "lỗi khác")]
+    public async Task Retune_NotFound_KeepsReasonForVerdictCard(HandshakeFailure failure, string reason)
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(NothingWorked(failure));
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.Equal($"steamcommunity.com: {reason}", _coordinator.LastRetuneFailure);
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+        Assert.True(_coordinator.ShowBlocked);
+
+        _coordinator.OnTuneSucceeded(DohProvider.Quad9, Found); // người dùng bấm Dò lại và tìm được
+        Assert.Null(_coordinator.LastRetuneFailure);
+    }
+
+    [Fact]
+    public async Task Retune_DohFailed_ReasonSaysNoDohAnswered()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = _ => Task.FromResult<TuneResult?>(new TuneResult(TuneOutcome.DohFailed, null, null, ProbeRemedies.None, [], [], []));
+
+        await _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        Assert.Equal(Strings.TuneDohFailed, _coordinator.LastRetuneFailure);
+    }
+
+    [Fact]
+    public async Task Retune_NetworkChangesMidway_CancelsWithoutApplying()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        var hold = new TaskCompletionSource();
+        _host.Tune = async ct =>
+        {
+            await hold.Task.WaitAsync(ct);
+            return FoundResult();
+        };
+        var check = _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+        Assert.Single(_host.TuneCalls);
+
+        _host.NextProbe = All(ProbeVerdict.Ok);
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(_host.TuneCalls[0].IsCancellationRequested);
+        Assert.DoesNotContain((DohProvider.Quad9, Found), _host.Applied);
+        Assert.True(_store.Find(Home.Id.Value)!.Stale);
+        Assert.Null(_coordinator.LastRetuneFailure);
+    }
+
+    [Fact]
+    public async Task Dispose_CancelsRunningRetune()
+    {
+        Save(Home, DohProvider.Google, Mid);
+        await _coordinator.OnNetworkChangedAsync(Home);
+        _host.Tune = async ct =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return FoundResult();
+        };
+        var check = _coordinator.OnCheckCompletedAsync(All(ProbeVerdict.Unreachable));
+
+        _coordinator.Dispose();
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(_host.TuneCalls.Single().IsCancellationRequested);
+    }
+
     private sealed class FakeHost : INetworkProfileHost
     {
         public NetworkProfileCoordinator? Coordinator { get; set; }
@@ -503,6 +852,7 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         public Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate)
         {
             Applied.Add((doh, candidate));
+            Order.Add("apply");
             if (ApplyResult.Success) Tuning = new TuningState(doh, candidate);
             return Task.FromResult(ApplyResult);
         }
@@ -524,5 +874,29 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
         }
 
         public void ShowError(string message) => Errors.Add(message);
+
+        /// <summary>Lượt dò ngầm; null (mặc định) như host đang bận.</summary>
+        public Func<CancellationToken, Task<TuneResult?>>? Tune { get; set; }
+        public List<CancellationToken> TuneCalls { get; } = [];
+        public List<ProbeRemedies> Enabled { get; } = [];
+        public List<string> Order { get; } = [];
+
+        public Task<TuneResult?> TuneSilentlyAsync(CancellationToken cancellationToken)
+        {
+            TuneCalls.Add(cancellationToken);
+            return Tune?.Invoke(cancellationToken) ?? Task.FromResult<TuneResult?>(null);
+        }
+
+        public Task EnableFeaturesAsync(ProbeRemedies remedies)
+        {
+            Order.Add("enable");
+            Enabled.Add(remedies);
+            Status = Status with
+            {
+                DnsRouting = Status.DnsRouting || remedies.HasFlag(ProbeRemedies.DnsRouting),
+                SniProxy = Status.SniProxy || remedies.HasFlag(ProbeRemedies.SniProxy),
+            };
+            return Task.CompletedTask;
+        }
     }
 }

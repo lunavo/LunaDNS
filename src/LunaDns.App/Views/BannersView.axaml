@@ -56,6 +56,16 @@
       </Grid>
     </Border>
 
+    <!-- 0.16 mục 4: Kiểm tra cho thấy mạng chỉ cần bật thêm công tắc; hồ sơ giữ nguyên -->
+    <Border Margin="0,16,0,0" Classes="banner warning" IsVisible="{Binding ShowNetworkNeedsFeaturesBanner}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding NetworkNeedsFeaturesText}" TextWrapping="Wrap" />
+        <Button Classes="accent" Command="{Binding EnableNeededCommand}" HorizontalAlignment="Left">
+          <TextBlock Text="{x:Static app:Strings.EnableNeededButton}" />
+        </Button>
+      </StackPanel>
+    </Border>
+
     <!-- Thanh thông báo theo mức, ngay dưới header (U7) -->
     <Border Margin="0,16,0,0" Classes="banner" IsVisible="{Binding ShowMessageBanner}"
             Classes.good="{Binding MessageTone, Converter={x:Static v:ToneConverters.IsGood}}"
