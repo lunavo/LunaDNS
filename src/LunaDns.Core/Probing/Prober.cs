@@ -44,30 +44,29 @@ public sealed partial class Prober
         var doh = await dohTask.ConfigureAwait(false);
         var blocked = system.Any(KnownBlockIps.IsBlockAddress);
 
-        var verdict = await ClassifyAsync(host, system, doh, blocked, cancellationToken).ConfigureAwait(false);
+        var (verdict, plain, split) = await ClassifyAsync(host, system, doh, blocked, cancellationToken).ConfigureAwait(false);
         LogVerdict(_logger, host, verdict);
-        return new ProbeResult(host, verdict, system, doh, blocked);
+        return new ProbeResult(host, verdict, system, doh, blocked, plain, split);
     }
 
-    private async Task<ProbeVerdict> ClassifyAsync(
+    private async Task<(ProbeVerdict Verdict, HandshakeOutcome? Plain, HandshakeOutcome? Split)> ClassifyAsync(
         string host, IReadOnlyList<IPAddress> system, IReadOnlyList<IPAddress> doh, bool blocked, CancellationToken cancellationToken)
     {
-        if (doh.Count == 0) return ProbeVerdict.Unreachable;
+        if (doh.Count == 0) return (ProbeVerdict.Unreachable, null, null);
 
-        if (await HandshakeAnyAsync(doh, host, split: false, cancellationToken).ConfigureAwait(false))
+        var plain = await HandshakeAnyAsync(doh, host, split: false, cancellationToken).ConfigureAwait(false);
+        if (plain.Success)
         {
-            if (system.Count == 0 || blocked) return ProbeVerdict.DnsPoisoned;
-            if (system.Any(address => doh.Contains(address))) return ProbeVerdict.Ok;
+            if (system.Count == 0 || blocked) return (ProbeVerdict.DnsPoisoned, plain, null);
+            if (system.Any(address => doh.Contains(address))) return (ProbeVerdict.Ok, plain, null);
             // CDN hay trả IP khác nhau theo resolver, nên "khác IP" chưa phải là bị đầu độc.
             // IP của DNS hệ thống đưa được chứng chỉ hợp lệ cho host thì đó là máy chủ thật.
-            return await HandshakeAsync(system[0], host, split: false, cancellationToken).ConfigureAwait(false)
-                ? ProbeVerdict.Ok
-                : ProbeVerdict.DnsPoisoned;
+            var systemOutcome = await HandshakeAsync(system[0], host, split: false, cancellationToken).ConfigureAwait(false);
+            return (systemOutcome.Success ? ProbeVerdict.Ok : ProbeVerdict.DnsPoisoned, plain, null);
         }
 
-        return await HandshakeAnyAsync(doh, host, split: true, cancellationToken).ConfigureAwait(false)
-            ? ProbeVerdict.SniFiltered
-            : ProbeVerdict.Unreachable;
+        var split = await HandshakeAnyAsync(doh, host, split: true, cancellationToken).ConfigureAwait(false);
+        return (split.Success ? ProbeVerdict.SniFiltered : ProbeVerdict.Unreachable, plain, split);
     }
 
     private async Task<IReadOnlyList<IPAddress>> ResolveAsync(IHostResolver resolver, string host, CancellationToken cancellationToken)
@@ -93,28 +92,24 @@ public sealed partial class Prober
     /// <summary>Số IP DoH tối đa được thử cho một host (như TcpUpstreamConnector).</summary>
     internal const int MaxAddresses = 3;
 
-    /// <summary>Đạt nếu một trong tối đa <see cref="MaxAddresses"/> IP đầu bắt tay được; mỗi IP có hạn riêng.</summary>
-    internal async Task<bool> HandshakeAnyAsync(IReadOnlyList<IPAddress> addresses, string host, bool split, CancellationToken cancellationToken)
+    /// <summary>Outcome của IP đầu tiên đạt, hoặc của IP cuối cùng đã thử; mỗi IP (trong tối đa <see cref="MaxAddresses"/>) có hạn riêng.</summary>
+    internal async Task<HandshakeOutcome> HandshakeAnyAsync(IReadOnlyList<IPAddress> addresses, string host, bool split, CancellationToken cancellationToken)
     {
+        HandshakeOutcome? last = null;
         foreach (var address in addresses.Take(MaxAddresses))
-            if (await HandshakeAsync(address, host, split, cancellationToken).ConfigureAwait(false))
-                return true;
-        return false;
+        {
+            last = await HandshakeAsync(address, host, split, cancellationToken).ConfigureAwait(false);
+            if (last.Success) return last;
+        }
+        return last ?? throw new ArgumentException("Cần ít nhất một địa chỉ.", nameof(addresses));
     }
 
-    private async Task<bool> HandshakeAsync(IPAddress address, string host, bool split, CancellationToken cancellationToken)
+    private async Task<HandshakeOutcome> HandshakeAsync(IPAddress address, string host, bool split, CancellationToken cancellationToken)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_checkTimeout);
-        try
-        {
-            return await _tls.HandshakeAsync(address, host, split, timeout.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            LogHandshakeTimedOut(_logger, host, split, ex);
-            return false;
-        }
+        var outcome = await _tls.HandshakeAsync(address, host, split, cancellationToken).ConfigureAwait(false);
+        if (outcome.Failure is HandshakeFailure.ConnectTimeout or HandshakeFailure.TlsTimeout)
+            LogHandshakeTimedOut(_logger, host, split);
+        return outcome;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Kiểm tra {Host}: {Verdict}")]
@@ -124,5 +119,5 @@ public sealed partial class Prober
     private static partial void LogResolveFailed(ILogger logger, string host, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Kiểm tra {Host}: bắt tay TLS (cắt gói: {Split}) quá hạn")]
-    private static partial void LogHandshakeTimedOut(ILogger logger, string host, bool split, Exception exception);
+    private static partial void LogHandshakeTimedOut(ILogger logger, string host, bool split);
 }

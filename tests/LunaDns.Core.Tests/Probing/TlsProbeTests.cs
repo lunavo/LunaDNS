@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using LunaDns.Core.Probing;
 using LunaDns.Core.Tls;
 
@@ -22,11 +23,11 @@ public sealed class TlsProbeTests : IAsyncLifetime
 
     [Fact]
     public async Task Intact_handshake_succeeds_with_trusted_certificate() =>
-        Assert.True(await Trusting().HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None));
+        Assert.True((await Trusting().HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None)).Success);
 
     [Fact]
     public async Task Split_handshake_is_reassembled_by_the_server() =>
-        Assert.True(await Trusting().HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None));
+        Assert.True((await Trusting().HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None)).Success);
 
     [Fact]
     public async Task Untrusted_certificate_is_a_failure()
@@ -34,7 +35,8 @@ public sealed class TlsProbeTests : IAsyncLifetime
         // Không truyền callback: dùng kiểm tra mặc định của hệ điều hành, chứng chỉ tự ký bị từ chối.
         var probe = new TlsProbe(_server.Port, HelloSplit.Default, null, null);
 
-        Assert.False(await probe.HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None));
+        Assert.Equal(HandshakeFailure.CertInvalid,
+            (await probe.HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None)).Failure);
     }
 
     [Fact]
@@ -45,28 +47,95 @@ public sealed class TlsProbeTests : IAsyncLifetime
         var deadPort = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
 
-        Assert.False(await Trusting(deadPort).HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None));
+        Assert.Equal(HandshakeFailure.ConnectRefused,
+            (await Trusting(deadPort).HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None)).Failure);
     }
 
     [Fact]
-    public async Task Connection_closed_by_peer_is_a_failure()
+    public async Task Connection_reset_by_peer_is_a_tls_reset()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         try
         {
-            var accept = listener.AcceptTcpClientAsync();
+            var accept = listener.AcceptSocketAsync();
             var handshake = Trusting(((IPEndPoint)listener.LocalEndpoint).Port)
                 .HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None);
-            (await accept).Dispose(); // giống thiết bị lọc SNI: nhận ClientHello rồi cắt kết nối
+            var peer = await accept;
+            peer.LingerState = new LingerOption(true, 0); // đóng kiểu RST, như thiết bị lọc SNI
+            peer.Close();
 
-            Assert.False(await handshake);
+            Assert.Equal(HandshakeFailure.TlsReset, (await handshake).Failure);
         }
         finally
         {
             listener.Stop();
         }
     }
+
+    [Fact]
+    public async Task Silent_server_is_a_tls_timeout()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start(); // nhận kết nối nhưng không trả lời
+        try
+        {
+            var probe = new TlsProbe(((IPEndPoint)listener.LocalEndpoint).Port, HelloSplit.Default, _server.Trusts, null,
+                timeout: TimeSpan.FromMilliseconds(300));
+
+            var outcome = await probe.HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None);
+
+            Assert.Equal(HandshakeFailure.TlsTimeout, outcome.Failure);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task Success_reports_family_and_elapsed()
+    {
+        var outcome = await Trusting().HandshakeAsync(IPAddress.Loopback, Host, split: false, CancellationToken.None);
+
+        Assert.True(outcome.Success);
+        Assert.Equal(AddressFamily.InterNetwork, outcome.Family);
+        Assert.True(outcome.Elapsed > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Connect_timeout_against_a_black_hole_address()
+    {
+        if (Environment.GetEnvironmentVariable("LUNADNS_NETWORK_TESTS") != "1") return;
+        var probe = new TlsProbe(443, HelloSplit.Default, null, null, timeout: TimeSpan.FromMilliseconds(500));
+
+        var outcome = await probe.HandshakeAsync(IPAddress.Parse("10.255.255.1"), Host, split: false, CancellationToken.None);
+
+        Assert.Equal(HandshakeFailure.ConnectTimeout, outcome.Failure);
+    }
+
+    public static TheoryData<Exception, bool, bool, HandshakeFailure> ClassifyCases => new()
+    {
+        { new OperationCanceledException(), false, true, HandshakeFailure.ConnectTimeout },
+        { new OperationCanceledException(), true, true, HandshakeFailure.TlsTimeout },
+        { new SocketException((int)SocketError.TimedOut), false, false, HandshakeFailure.ConnectTimeout },
+        { new SocketException((int)SocketError.TimedOut), true, false, HandshakeFailure.TlsTimeout },
+        { new SocketException((int)SocketError.ConnectionRefused), false, false, HandshakeFailure.ConnectRefused },
+        { new SocketException((int)SocketError.ConnectionReset), false, false, HandshakeFailure.ConnectReset },
+        { new SocketException((int)SocketError.ConnectionAborted), true, false, HandshakeFailure.TlsReset },
+        { new IOException("x", new SocketException((int)SocketError.ConnectionReset)), true, false, HandshakeFailure.TlsReset },
+        { new IOException("x"), true, false, HandshakeFailure.TlsReset },
+        { new AuthenticationException("cert"), true, false, HandshakeFailure.CertInvalid },
+        { new AuthenticationException("io", new IOException("x")), true, false, HandshakeFailure.TlsReset },
+        { new AuthenticationException("x"), false, false, HandshakeFailure.Other },
+        { new SocketException((int)SocketError.NetworkUnreachable), false, false, HandshakeFailure.Other },
+        { new IOException("x"), false, false, HandshakeFailure.Other },
+    };
+
+    [Theory]
+    [MemberData(nameof(ClassifyCases))]
+    public void Classify_maps_exceptions_to_reasons(Exception ex, bool tlsPhase, bool timedOut, HandshakeFailure expected) =>
+        Assert.Equal(expected, TlsProbe.Classify(ex, tlsPhase, timedOut));
 
     [Fact]
     public async Task Cancellation_is_thrown_not_swallowed()
@@ -94,7 +163,7 @@ public sealed class TlsProbeTests : IAsyncLifetime
     {
         var probe = new TlsProbe(_server.Port, new HelloSplit(mode, Records: true), _server.Trusts, null);
 
-        Assert.True(await probe.HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None));
+        Assert.True((await probe.HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None)).Success);
     }
 
     [Fact]
@@ -102,7 +171,7 @@ public sealed class TlsProbeTests : IAsyncLifetime
     {
         var probe = new TlsProbe(_server.Port, new HelloSplit(SplitMode.MidSni, Records: true), _server.Trusts, null, TimeSpan.FromMilliseconds(10));
 
-        Assert.True(await probe.HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None));
+        Assert.True((await probe.HandshakeAsync(IPAddress.Loopback, Host, split: true, CancellationToken.None)).Success);
     }
 
     [Fact]

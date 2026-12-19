@@ -18,7 +18,11 @@ public class ProberTests
     private readonly FakeResolver _doh = new() { Respond = _ => [Real] };
     private readonly FakeTlsProbe _tls = new();
 
-    private Prober Create(TimeSpan? checkTimeout = null) => new(_system, _doh, _tls, checkTimeout);
+    private Prober Create(TimeSpan? checkTimeout = null)
+    {
+        _tls.Timeout = checkTimeout; // TlsProbe thật tự giữ hạn bắt tay; fake mô phỏng cùng hạn
+        return new(_system, _doh, _tls, checkTimeout);
+    }
 
     private void Tls(Func<IPAddress, bool, bool> answer) =>
         _tls.RespondAsync = (address, _, split, _) => Task.FromResult(answer(address, split));
@@ -134,6 +138,50 @@ public class ProberTests
         Tls((_, _) => false);
 
         Assert.Equal(ProbeVerdict.Unreachable, (await Create().ProbeAsync(Host, CancellationToken.None)).Verdict);
+    }
+
+    [Fact]
+    public async Task Ok_records_plain_outcome_and_no_split()
+    {
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.True(result.Plain!.Success);
+        Assert.Null(result.Split);
+    }
+
+    [Fact]
+    public async Task SniFiltered_records_failed_plain_and_successful_split()
+    {
+        Tls((_, split) => split);
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Equal(HandshakeFailure.TlsTimeout, result.Plain!.Failure);
+        Assert.True(result.Split!.Success);
+    }
+
+    [Fact]
+    public async Task Unreachable_records_both_failures_with_their_reasons()
+    {
+        _tls.RespondOutcomeAsync = (address, _, split, _) => Task.FromResult(
+            new HandshakeOutcome(split ? HandshakeFailure.TlsReset : HandshakeFailure.ConnectRefused, address.AddressFamily, TimeSpan.Zero));
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Equal(ProbeVerdict.Unreachable, result.Verdict);
+        Assert.Equal(HandshakeFailure.ConnectRefused, result.Plain!.Failure);
+        Assert.Equal(HandshakeFailure.TlsReset, result.Split!.Failure);
+    }
+
+    [Fact]
+    public async Task Without_doh_address_both_outcomes_are_null()
+    {
+        _doh.Respond = _ => [];
+
+        var result = await Create().ProbeAsync(Host, CancellationToken.None);
+
+        Assert.Null(result.Plain);
+        Assert.Null(result.Split);
     }
 
     [Fact]

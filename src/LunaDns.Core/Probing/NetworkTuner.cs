@@ -125,7 +125,7 @@ public sealed partial class NetworkTuner
             timeout.CancelAfter(_checkTimeout);
             try
             {
-                if (await tls.HandshakeAsync(address, result.Host, split: true, timeout.Token).ConfigureAwait(false))
+                if ((await tls.HandshakeAsync(address, result.Host, split: true, timeout.Token).ConfigureAwait(false)).Success)
                     return true;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

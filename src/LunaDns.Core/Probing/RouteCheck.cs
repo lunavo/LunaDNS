@@ -225,7 +225,7 @@ public sealed partial class RouteCheck : IRouteCheck
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
         try
         {
-            return await _tls.HandshakeAsync(address, host, split, linked.Token).ConfigureAwait(false);
+            return (await _tls.HandshakeAsync(address, host, split, linked.Token).ConfigureAwait(false)).Success;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
