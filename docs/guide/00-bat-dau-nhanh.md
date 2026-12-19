@@ -52,7 +52,7 @@ Chi tiết: [macOS](09-macos.md).
 
 Nút **X** chỉ thu app xuống khay hệ thống (góc phải thanh taskbar); LunaDNS vẫn chạy. Không dùng nữa: chuột phải biểu tượng khay → **Thoát & khôi phục**.
 
-Có bản mới thì app hiện dải báo kèm nút **Tải**. Tải Setup bản mới rồi chạy, không cần gỡ bản cũ.
+Có bản mới thì app hiện dải báo. Bản cài bằng Setup: bấm **Cập nhật**, app tải, kiểm chữ ký, cài và tự mở lại. Bản portable hoặc macOS: bấm **Tải** rồi chạy/cài bản mới, không cần gỡ bản cũ.
 
 ## Câu hỏi hay gặp
 

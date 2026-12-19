@@ -7,6 +7,7 @@
 
   <!-- 50 chuỗi tĩnh (mỗi mục có một thuộc tính trong Strings.cs) -->
   <data name="AppTitle" xml:space="preserve"><value>LunaDNS</value></data>
+  <data name="HeaderPromise" xml:space="preserve"><value>Chỉ đổi đường cho tên miền trong danh sách · không cài chứng chỉ · tắt là sạch.</value></data>
   <data name="HeaderSubtitle" xml:space="preserve"><value>Vào lại Steam, Reddit… khi nhà mạng chặn DNS hoặc lọc SNI.</value></data>
   <data name="CheckButton" xml:space="preserve"><value>Kiểm tra</value></data>
   <data name="CheckingStatus" xml:space="preserve"><value>Đang kiểm tra…</value></data>
@@ -55,8 +56,6 @@
   <data name="DismissMessage" xml:space="preserve"><value>Đóng thông báo</value></data>
   <data name="DiagnosticsButton" xml:space="preserve"><value>Chẩn đoán</value></data>
   <data name="CheckUpdateButton" xml:space="preserve"><value>Kiểm tra cập nhật</value></data>
-  <data name="UpdateAvailableTitle" xml:space="preserve"><value>Có bản mới</value></data>
-  <data name="UpdateAvailableFormat" xml:space="preserve"><value>Đã có LunaDNS {0} (bạn đang dùng {1}). Mở trang tải?</value></data>
   <data name="UpToDateTitle" xml:space="preserve"><value>Đang dùng bản mới nhất</value></data>
   <data name="UpToDateFormat" xml:space="preserve"><value>Bạn đang dùng LunaDNS {0}, bản mới nhất.</value></data>
   <data name="UpdateCheckFailed" xml:space="preserve"><value>Không kiểm tra được cập nhật. Thử lại sau, hoặc mở trang Releases của LunaDNS trên GitHub.</value></data>
@@ -76,7 +75,7 @@
   <data name="UpdateDismissTooltip" xml:space="preserve"><value>Ẩn đến lần mở app sau</value></data>
   <data name="UninstallButton" xml:space="preserve"><value>Gỡ khỏi máy</value></data>
   <data name="ZoneCheck" xml:space="preserve"><value>Kiểm tra</value></data>
-  <data name="ZoneStatus" xml:space="preserve"><value>Trạng thái</value></data>
+  <data name="ZoneStatus" xml:space="preserve"><value>Bật/tắt</value></data>
   <data name="ZoneUpdate" xml:space="preserve"><value>Cập nhật</value></data>
   <data name="ZoneCleanup" xml:space="preserve"><value>Gỡ &amp; dọn</value></data>
   <data name="VersionFormat" xml:space="preserve"><value>Đang dùng LunaDNS {0}</value></data>
@@ -102,7 +101,7 @@
   <data name="DohCustom" xml:space="preserve"><value>Tự nhập</value></data>
   <data name="DohMeasureButton" xml:space="preserve"><value>Đo</value></data>
   <data name="DohMeasuring" xml:space="preserve"><value>Đang đo…</value></data>
-  <data name="DohMeasureChosenFormat" xml:space="preserve"><value>Đã chọn {0} ({1} ms). Có hiệu lực ở lần bật tính năng kế tiếp.</value></data>
+  <data name="DohMeasureChosenFormat" xml:space="preserve"><value>Đã chọn {0} ({1} ms).</value></data>
   <data name="DohMeasureAllFailed" xml:space="preserve"><value>Không máy chủ DoH nào trả lời. Giữ lựa chọn cũ.</value></data>
   <data name="DohLatencyFormat" xml:space="preserve"><value>{0} — {1} ms</value></data>
   <data name="DohLatencyFailedFormat" xml:space="preserve"><value>{0} — lỗi</value></data>
@@ -151,7 +150,6 @@
   <data name="Verdict_Unreachable" xml:space="preserve"><value>Không vào được</value></data>
   <data name="Feature_DnsRouting" xml:space="preserve"><value>Định tuyến DNS</value></data>
   <data name="Feature_SniProxy" xml:space="preserve"><value>Proxy SNI</value></data>
-  <data name="Feature_PubgMode" xml:space="preserve"><value>Chế độ PUBG</value></data>
   <data name="FeatureDesc_DnsRouting" xml:space="preserve"><value>Hỏi các tên miền đã chọn qua DNS mã hoá (DoH) thay cho DNS của nhà mạng.</value></data>
   <data name="FeatureDesc_SniProxy" xml:space="preserve"><value>Cắt gói mở kết nối để các tên miền đã chọn qua được bộ lọc SNI.</value></data>
   <data name="FeatureDesc_PubgMode" xml:space="preserve"><value>Chuyển tiếp kết nối lobby PUBG qua máy này để né lọc SNI.</value></data>
@@ -290,7 +288,7 @@
   <data name="GroupListTitleFormat" xml:space="preserve"><value>Nhóm {0}</value></data>
   <data name="GroupListHeaderFormat" xml:space="preserve"><value>{0} · {1} tên miền</value></data>
   <data name="GroupListSubtitle" xml:space="preserve"><value>Nhóm dựng sẵn, đã thử trên mạng Việt Nam. Mỗi tên miền gồm cả tên miền con.</value></data>
-  <data name="GroupListNote" xml:space="preserve"><value>Danh sách này do LunaDNS cập nhật theo mỗi bản phát hành, không sửa được. Muốn bỏ một tên miền: tắt cả nhóm, rồi thêm phần cần dùng vào Tuỳ chỉnh.</value></data>
+  <data name="GroupListNote" xml:space="preserve"><value>LunaDNS tự cập nhật danh sách này (mỗi 24 giờ khi bật Tự cập nhật danh sách tên miền), không sửa được. Muốn bỏ một tên miền: tắt cả nhóm, rồi thêm phần cần dùng vào Tuỳ chỉnh.</value></data>
   <data name="CloseButton" xml:space="preserve"><value>Đóng</value></data>
   <data name="ProbeCustomSummaryFormat" xml:space="preserve"><value>{0} tên miền giúp được, {1} tên miền LunaDNS không giúp được</value></data>
   <data name="ProbeCustomHint" xml:space="preserve"><value>Tuỳ chỉnh chỉ kiểm 5 tên miền đầu đang bật. Kiểm từng tên miền trong hộp thoại Sửa….</value></data>

@@ -17,6 +17,7 @@
           <StackPanel Grid.Column="1" Spacing="4">
             <TextBlock Text="{x:Static app:Strings.AppTitle}" FontSize="24" FontWeight="SemiBold" />
             <TextBlock Classes="secondary" Text="{x:Static app:Strings.HeaderSubtitle}" TextWrapping="Wrap" />
+            <TextBlock Classes="secondary" FontSize="12" Text="{x:Static app:Strings.HeaderPromise}" TextWrapping="Wrap" />
           </StackPanel>
           <Button x:Name="SettingsButton" Grid.Column="2" Margin="12,0,0,0" Padding="8" VerticalAlignment="Top" Background="Transparent"
                   Command="{Binding OpenSettingsCommand}"

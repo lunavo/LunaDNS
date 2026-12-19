@@ -97,7 +97,7 @@
                   IsVisible="{Binding UpdateBanner.IsBusy}" Content="{x:Static app:Strings.UpdateCancelButton}" />
           <Button Margin="0,0,8,0" Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.ReleaseNotesCommand}"
                   Content="{x:Static app:Strings.UpdateReleaseNotesButton}" />
-          <Button Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.SkipCommand}"
+          <Button Padding="6,2" Background="Transparent" Command="{Binding UpdateBanner.SkipCommand}" IsEnabled="{Binding !UpdateBanner.IsBusy}"
                   Content="{x:Static app:Strings.UpdateSkipButton}" />
         </WrapPanel>
         <Button Grid.Column="3" Margin="8,0,0,0" Padding="4" VerticalAlignment="Center" Background="Transparent"

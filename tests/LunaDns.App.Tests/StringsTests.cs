@@ -18,7 +18,7 @@ public sealed class StringsTests
             .Where(p => p.PropertyType == typeof(string))
             .ToList();
 
-        Assert.Equal(303, properties.Count);
+        Assert.Equal(302, properties.Count);
         foreach (var property in properties) AssertResolved((string)property.GetValue(null)!);
     }
 
@@ -77,7 +77,7 @@ public sealed class StringsTests
     {
         foreach (var feature in Enum.GetValues<Feature>())
         {
-            AssertResolved(Strings.FeatureTitle(feature));
+            if (feature != Feature.PubgMode) AssertResolved(Strings.FeatureTitle(feature)); // 0.16: Chế độ PUBG không còn trên giao diện; khoá tên đã xoá
             AssertResolved(Strings.FeatureDescription(feature));
         }
         foreach (var group in DomainCatalog.Selectable.Append(DomainGroup.Custom)) AssertResolved(Strings.GroupName(group));

@@ -109,7 +109,7 @@ public sealed class MainWindowLayoutTests
     [InlineData("Settings", "{Binding VersionText}", "ZoneUpdate", "ZoneCleanup")]
     [InlineData("Settings", "{Binding CheckUpdateCommand}", "ZoneUpdate", "ZoneCleanup")]
     [InlineData("Settings", "{Binding DomainList.ToggleCommand}", "ZoneUpdate", "ZoneCleanup")]
-    [InlineData("Settings", "{Binding Autostart.ToggleCommand}", "ZoneCleanup", "ZoneDiagnostics")]
+    [InlineData("Settings", "{Binding Autostart.ToggleCommand}", "ZoneAutomatic", "ZoneUpdate")]
     [InlineData("Settings", "{Binding UninstallAppCommand}", "ZoneCleanup", "ZoneDiagnostics")]
     [InlineData("Settings", "{Binding ClearNetworkProfilesCommand}", "ZoneCleanup", "ZoneDiagnostics")]
     [InlineData("Settings", "Strings.UninstallHint}", "ZoneCleanup", "ZoneDiagnostics")]

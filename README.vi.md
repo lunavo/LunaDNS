@@ -12,6 +12,8 @@ LunaDNS là ứng dụng Windows và macOS giúp vào **Steam** khi nhà mạng 
 
 ## Cho người dùng
 
+LunaDNS chỉ đổi đường cho các tên miền trong danh sách: không cài chứng chỉ, không giải mã, tắt là sạch.
+
 ### 1. Tải
 
 Mở [Releases](https://github.com/lunavo/LunaDNS/releases), chọn bản mới nhất, kéo xuống mục **Assets**:

@@ -17,6 +17,7 @@ internal static class Strings
     private static readonly ResourceManager Resources = new("LunaDns.App.Strings", typeof(Strings).Assembly);
 
     public static string AppTitle => Get(nameof(AppTitle));
+    public static string HeaderPromise => Get(nameof(HeaderPromise));
     public static string HeaderSubtitle => Get(nameof(HeaderSubtitle));
     public static string CheckButton => Get(nameof(CheckButton));
     public static string CheckingStatus => Get(nameof(CheckingStatus));
@@ -97,8 +98,6 @@ internal static class Strings
     public static string DismissMessage => Get(nameof(DismissMessage));
     public static string DiagnosticsButton => Get(nameof(DiagnosticsButton));
     public static string CheckUpdateButton => Get(nameof(CheckUpdateButton));
-    public static string UpdateAvailableTitle => Get(nameof(UpdateAvailableTitle));
-    public static string UpdateAvailableFormat => Get(nameof(UpdateAvailableFormat));
     public static string UpToDateTitle => Get(nameof(UpToDateTitle));
     public static string UpToDateFormat => Get(nameof(UpToDateFormat));
     public static string UpdateCheckFailed => Get(nameof(UpdateCheckFailed));

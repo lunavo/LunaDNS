@@ -12,6 +12,8 @@ LunaDNS is a Windows and macOS app that gets you into **Steam** when your ISP po
 
 ## For users
 
+LunaDNS only reroutes the domains on its list: no certificate is installed, nothing is decrypted, and turning it off leaves nothing behind.
+
 ### 1. Download
 
 Open [Releases](https://github.com/lunavo/LunaDNS/releases), pick the newest version, scroll to **Assets**:

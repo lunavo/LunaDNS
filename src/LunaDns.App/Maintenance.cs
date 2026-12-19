@@ -14,8 +14,7 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
         switch (result.Status)
         {
             case UpdateStatus.NewerAvailable:
-                var message = Strings.Format(nameof(Strings.UpdateAvailableFormat), result.Latest, shown);
-                if (await prompts.ConfirmAsync(Strings.UpdateAvailableTitle, message).ConfigureAwait(true)) shell.OpenUrl(result.Url!);
+                // 0.16: đi thẳng luồng cập nhật trong app (dải báo); bên gọi hiện dải, không hỏi và không mở trình duyệt.
                 break;
             case UpdateStatus.UpToDate:
                 await prompts.InformAsync(Strings.UpToDateTitle, Strings.Format(nameof(Strings.UpToDateFormat), shown)).ConfigureAwait(true);

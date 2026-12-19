@@ -30,26 +30,15 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public async Task Newer_version_confirmed_opens_release_page()
+    public async Task Newer_version_goes_to_in_app_update_without_prompt_or_browser()
     {
         _prompts.Answer = true;
         var result = new UpdateCheckResult(UpdateStatus.NewerAvailable, new Version(0, 9, 1), Url);
 
-        await Create().CheckForUpdateAsync(Returns(result), new Version(0, 9, 0), CancellationToken.None);
+        Assert.Same(result, await Create().CheckForUpdateAsync(Returns(result), new Version(0, 9, 0), CancellationToken.None));
 
-        Assert.Equal([Url], _shell.Urls);
-        Assert.Contains("0.9.1", _prompts.Confirms.Single());
-        Assert.Contains("0.9.0", _prompts.Confirms.Single());
-    }
-
-    [Fact]
-    public async Task Newer_version_declined_opens_nothing()
-    {
-        _prompts.Answer = false;
-        var result = new UpdateCheckResult(UpdateStatus.NewerAvailable, new Version(0, 9, 1), Url);
-
-        await Create().CheckForUpdateAsync(Returns(result), new Version(0, 9, 0), CancellationToken.None);
-
+        Assert.Empty(_prompts.Confirms);
+        Assert.Empty(_prompts.InformTitles);
         Assert.Empty(_shell.Urls);
     }
 

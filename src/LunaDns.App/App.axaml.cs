@@ -215,7 +215,7 @@ internal sealed partial class App : Application, IDisposable
             case TrayAction.ToggleDns: vm.Features.Single(f => f.Feature == Feature.DnsRouting).ToggleCommand.Execute(null); break;
             case TrayAction.ToggleSni: vm.Features.Single(f => f.Feature == Feature.SniProxy).ToggleCommand.Execute(null); break;
             case TrayAction.Open: ShowHome(); break;
-            case TrayAction.CheckUpdate: vm.CheckUpdateCommand.Execute(null); break;
+            case TrayAction.CheckUpdate: _ = CheckUpdateFromTrayAsync(vm); break;
             case TrayAction.DisableAll: vm.DisableAllCommand.Execute(null); break;
             case TrayAction.Quit: _ = QuitAsync(); break;
         }
@@ -248,6 +248,13 @@ internal sealed partial class App : Application, IDisposable
     {
         _viewModel?.ShowHomePage();
         ShowWindow();
+    }
+
+    /// <summary>0.16: có bản mới thì dải báo hiện trong cửa sổ, nên mở cửa sổ như "Mở LunaDNS"; không có thì giữ hộp thoại.</summary>
+    private async Task CheckUpdateFromTrayAsync(MainViewModel vm)
+    {
+        await vm.CheckUpdateCommand.ExecuteAsync();
+        if (vm.UpdateBanner.IsVisible) ShowHome();
     }
 
     private MainWindow ShowWindow()

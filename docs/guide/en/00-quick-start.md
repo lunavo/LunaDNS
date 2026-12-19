@@ -52,7 +52,7 @@ More details: [macOS](09-macos.md).
 
 The **X** button only shrinks the app to the system tray (right side of the taskbar); LunaDNS keeps running. When you are done: right-click the tray icon → **Thoát & khôi phục** (Quit & restore).
 
-When a new version is available, the app shows a banner with a **Tải** (Download) button. Download the new Setup and run it; you do not need to uninstall the old version.
+When a new version is available, the app shows a banner. Installed with Setup: click **Cập nhật** (Update) and the app downloads, verifies the signature, installs and reopens itself. Portable or macOS: click **Tải** (Download), then run or install the new version; you do not need to uninstall the old one.
 
 ## Frequently asked questions
 
