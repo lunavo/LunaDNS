@@ -26,7 +26,7 @@ Cập nhật 05/12/2026: lộ trình 0.13.0 ("Kết luận rõ ràng"), 0.14.0 v
 
 ## Còn cân nhắc (chưa duyệt)
 
-- Bộ dịch vụ chọn sẵn ngoài Steam (Epic, Discord…), proxy vẫn chỉ nhận tên miền trong danh sách. (19/12/2026: đã có nhóm "Game khác" (Epic, Battle.net, EA) và Reddit, tắt mặc định; còn lại là Discord và nhóm khác nếu cần.)
+- Bộ dịch vụ chọn sẵn ngoài Steam (Epic, Discord…), proxy vẫn chỉ nhận tên miền trong danh sách. (19/12/2026: đã có nhóm "Nền tảng game khác" (Epic, Battle.net, EA) và Reddit, tắt mặc định; còn lại là Discord và nhóm khác nếu cần.)
 - Chia sẻ cho máy khác trong mạng LAN (Steam Deck): đổi mô hình bảo mật "chỉ nghe 127.0.0.1", cần thiết kế riêng.
 - Chế độ lưu lượng game UDP (chế độ PUBG).
 - Tự bật khi khởi động máy trên Windows. (22/11/2026: phần "nhớ và tự bật lại lúc mở app" đã làm trong F1, xem [2026-11-22-lunadns-auto-resume-design.md](2026-11-22-lunadns-auto-resume-design.md); app tự chạy khi đăng nhập đã phát hành ở 0.12.0, gộp vào v0.15.0.)
