@@ -17,6 +17,9 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say, Actio
 
     /// <summary>Chờ daemon cũ thoát hẳn trước khi đổi thư mục cài: hết ExitTimeOut cộng 5 giây dự phòng.</summary>
     private static readonly TimeSpan BootoutWait = TimeSpan.FromSeconds(ExitTimeOutSeconds + 5);
+    private static readonly TimeSpan StartPoll = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan StartWait = TimeSpan.FromSeconds(30);
+
     public const string InstallDir = "/Library/PrivilegedHelperTools/" + DaemonProtocol.Label;
     public const string PlistPath = "/Library/LaunchDaemons/" + DaemonProtocol.Label + ".plist";
     public const string CommandLink = "/usr/local/bin/lunadns";
@@ -70,21 +73,35 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say, Actio
         }
         LinkCommand();
 
-        for (var i = 0; i < 20; i++)
+        var pong = await WaitForDaemonAsync(() => new DaemonClient().SendAsync(new DaemonRequest(DaemonProtocol.Ping))).ConfigureAwait(false);
+        if (pong is null)
+        {
+            say("Đã cài nhưng dịch vụ nền chưa trả lời; xem /Library/Application Support/LunaDNS/logs.");
+            return false;
+        }
+        say($"Đã cài dịch vụ nền LunaDNS {pong.Version} ({InstallDir}).");
+        return true;
+    }
+
+    /// <summary>
+    /// Pings until the daemon answers, or returns null after <see cref="StartWait"/>. The first start of a new ad-hoc signed
+    /// install is slow: macOS checks every library as it loads (about 6 s measured).
+    /// </summary>
+    internal async Task<DaemonResponse?> WaitForDaemonAsync(Func<Task<DaemonResponse>> ping)
+    {
+        var wait = sleep ?? Thread.Sleep;
+        for (var waited = TimeSpan.Zero; waited < StartWait; waited += StartPoll)
         {
             try
             {
-                var pong = await new DaemonClient().SendAsync(new DaemonRequest(DaemonProtocol.Ping)).ConfigureAwait(false);
-                say($"Đã cài dịch vụ nền LunaDNS {pong.Version} ({InstallDir}).");
-                return true;
+                return await ping().ConfigureAwait(false);
             }
             catch (DaemonUnavailableException)
             {
-                await Task.Delay(250).ConfigureAwait(false);
+                wait(StartPoll);
             }
         }
-        say("Đã cài nhưng dịch vụ nền chưa trả lời; xem /Library/Application Support/LunaDNS/logs.");
-        return false;
+        return null;
     }
 
     /// <summary>Gỡ daemon (daemon tự hoàn tác khi nhận SIGTERM), file cài, lệnh tắt; dữ liệu do bên gọi xoá sau khi cleanup.</summary>
