@@ -9,32 +9,24 @@ internal enum DownloadOutcome { Ready, NoManifest, Network, Invalid, HashMismatc
 internal sealed record DownloadResult(DownloadOutcome Outcome, VerifiedUpdate? Update = null, ReleaseManifestOutcome? Detail = null);
 
 /// <summary>
-/// Spec 0.15.0: tải update-manifest.json của tag vX.Y.Z (URL tự dựng), xác minh chữ ký/phiên bản, tải asset của nền tảng
-/// vào thư mục updates, mở lại chỉ đọc rồi băm trên handle đó. Không ném trừ huỷ do người gọi.
+/// Spec 0.15.0, 0.17: the manifest was verified (signature, version) by <see cref="UpdateChecker"/> and is handed over; this class
+/// never downloads a manifest. It downloads the platform asset of tag vX.Y.Z into the updates folder, reopens it read-only and hashes
+/// that handle. Does not throw except for the caller's cancellation.
 /// </summary>
-internal sealed class UpdateDownloader(HttpClient http, string repository, Version current, IReadOnlyDictionary<string, string> keys,
-    UpdateFolder folder, Func<Version, string?> assetName)
+internal sealed class UpdateDownloader(HttpClient http, string repository, UpdateFolder folder, Func<Version, string?> assetName)
 {
     private const int Buffer = 81920;
 
-    public async Task<DownloadResult> DownloadAsync(Version latest, IProgress<int>? progress, CancellationToken cancellationToken)
+    public async Task<DownloadResult> DownloadAsync(ReleaseManifest manifest, IProgress<int>? progress, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(latest);
+        ArgumentNullException.ThrowIfNull(manifest);
+        var latest = manifest.Version;
         var tag = $"v{latest.Major}.{latest.Minor}.{Math.Max(latest.Build, 0)}";
         var baseUrl = $"https://github.com/{repository}/releases/download/{tag}/";
         string? file = null;
         try
         {
-            byte[] manifest;
-            using (var response = await http.GetAsync(baseUrl + "update-manifest.json", HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
-            {
-                if (response.StatusCode == HttpStatusCode.NotFound) return new(DownloadOutcome.NoManifest);
-                if (!response.IsSuccessStatusCode || response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps) return new(DownloadOutcome.Network);
-                manifest = await CappedContent.ReadAsync(response, ReleaseManifestVerifier.MaxBytes + 1, cancellationToken).ConfigureAwait(false);
-            }
-            var verification = ReleaseManifestVerifier.Verify(manifest, keys, latest, current);
-            if (verification.Outcome != ReleaseManifestOutcome.Accepted) return new(DownloadOutcome.Invalid, Detail: verification.Outcome);
-            if (assetName(latest) is not { } name || !verification.Manifest!.Files.TryGetValue(name, out var expected)) return new(DownloadOutcome.NoPackage);
+            if (assetName(latest) is not { } name || !manifest.Files.TryGetValue(name, out var expected)) return new(DownloadOutcome.NoPackage);
 
             folder.Reset();
             file = Path.Combine(folder.Path, name);

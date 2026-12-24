@@ -1432,12 +1432,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     private async Task CheckUpdateAsync() =>
-        UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(ct => FetchUpdateAsync(_logger, ct), AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
+        UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(FetchUpdateAsync, AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
 
     /// <summary>D5: UpdateSchedule gọi lúc mở app rồi mỗi 24 giờ; CheckSilentlyAsync không ném. Bản đã "Bỏ qua" thì không hiện lại.</summary>
     private async Task CheckUpdateSilentlyAsync(CancellationToken cancellationToken)
     {
-        if (await Maintenance.CheckSilentlyAsync(ct => FetchUpdateAsync(_logger, ct), cancellationToken).ConfigureAwait(true) is { } update)
+        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, cancellationToken).ConfigureAwait(true) is { } update)
             UpdateBanner.Show(update, respectSkip: true);
     }
 
@@ -1449,16 +1449,26 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ? System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
         : System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
 
+    /// <summary>Manifest đã kiểm chữ ký của lượt kiểm tra gần nhất có bản mới; nút Cập nhật tải theo đúng bản này.</summary>
+    private ReleaseManifest? _updateManifest;
+
     private Task<DownloadResult> DownloadUpdateAsync(Version latest, IProgress<int> progress, CancellationToken cancellationToken)
     {
+        if (Volatile.Read(ref _updateManifest) is not { } manifest || manifest.Version != latest)
+            return Task.FromResult(new DownloadResult(DownloadOutcome.NoManifest));
         var onUi = new Progress<int>(progress.Report);
-        return Task.Run(() => new UpdateDownloader(UpdateDownloadHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, _updateFolder,
+        return Task.Run(() => new UpdateDownloader(UpdateDownloadHttp, AppInfo.Repository, _updateFolder,
                 v => UpdatePackage.AssetName(v, OperatingSystem.IsMacOS(), UpdateArchitecture))
-            .DownloadAsync(latest, onUi, cancellationToken), cancellationToken);
+            .DownloadAsync(manifest, onUi, cancellationToken), cancellationToken);
     }
 
-    private static Task<UpdateCheckResult> FetchUpdateAsync(ILogger logger, CancellationToken cancellationToken) =>
-        new UpdateChecker(UpdateHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, logger).CheckAsync(cancellationToken);
+    private async Task<UpdateCheckResult> FetchUpdateAsync(CancellationToken cancellationToken)
+    {
+        var result = await new UpdateChecker(UpdateHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, _logger)
+            .CheckAsync(cancellationToken).ConfigureAwait(false);
+        if (result.Manifest is { } manifest) Volatile.Write(ref _updateManifest, manifest);
+        return result;
+    }
 
     private async Task UninstallAppAsync()
     {
