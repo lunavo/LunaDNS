@@ -93,9 +93,11 @@ public sealed partial class DaemonCommands
             case DaemonProtocol.SetDomains:
                 return await SetDomainsAsync(request.Domains, cancellationToken).ConfigureAwait(false);
             case DaemonProtocol.GetTuning:
-                return Ok() with { Tuning = DaemonTuning.From(_settings.Current) };
+                return Ok() with { Tuning = DaemonTuning.From(_settings.Current), CustomDoh = _settings.Current.CustomDoh };
             case DaemonProtocol.SetTuning:
                 return await SetTuningAsync(request.Tuning, cancellationToken).ConfigureAwait(false);
+            case DaemonProtocol.SetCustomDoh:
+                return await SetCustomDohAsync(request.CustomDoh, cancellationToken).ConfigureAwait(false);
             case DaemonProtocol.GetDomainList:
                 return Ok() with { DomainList = DaemonDomainList.From(_domainList.State) };
             case DaemonProtocol.SetDomainList:
@@ -199,6 +201,8 @@ public sealed partial class DaemonCommands
         if (DescribeTuning(wanted) is { } error) return Refused(error);
         using var held = await _settings.LockAsync(cancellationToken).ConfigureAwait(false);
         var previous = _settings.Current;
+        if (wanted.Doh == DohProvider.Custom && CustomDohParser.ToServer(previous.CustomDoh) is null)
+            return Refused("Chưa có máy DoH Tự nhập; lưu URL ở khối Tự nhập trước.");
         var updated = previous.WithTuning(wanted.Doh, wanted.ToCandidate());
         _settings.Current = updated;
         // Lỗi thì FeatureSet đặt lại settings cũ và bật lại đúng các tính năng đã chạy trước đó, trong cùng một lượt giữ cổng.
@@ -239,9 +243,70 @@ public sealed partial class DaemonCommands
         return (await features.ApplyTuningLiveAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false)).Success;
     }
 
-    /// <summary>macOS không có ô Tự nhập DoH, nên không nhận Custom.</summary>
+    /// <summary>
+    /// 0.17. The app resolves the addresses; the service only validates and stores them, and re-applies when the custom
+    /// server is the one in use. Same locking and rollback as set-tuning.
+    /// </summary>
+    private async Task<DaemonResponse> SetCustomDohAsync(CustomDoh? wanted, CancellationToken cancellationToken)
+    {
+        if (wanted is null) return Refused("Thiếu máy DoH Tự nhập.");
+        if (DescribeCustomDoh(wanted) is { } error) return Refused(error);
+        using var held = await _settings.LockAsync(cancellationToken).ConfigureAwait(false);
+        var previous = _settings.Current;
+        var updated = previous with { CustomDoh = wanted };
+        var live = previous.EffectiveDoh() == DohProvider.Custom;
+        _settings.Current = updated;
+        if (live)
+        {
+            var result = await features.ApplyTuningLiveAsync(() => _settings.Current = previous, cancellationToken).ConfigureAwait(false);
+            if (!result.Success)
+            {
+                return Ok() with
+                {
+                    Ok = false,
+                    Error = result.Error.ToString(),
+                    Message = result.PreviousRestored
+                        ? $"Không áp được máy DoH Tự nhập ({result.Error}); đã giữ cấu hình cũ."
+                        : $"Không áp được máy DoH Tự nhập ({result.Error}) và không khôi phục được; chạy: sudo lunadns cleanup",
+                };
+            }
+        }
+        try
+        {
+            _settings.Save(updated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var restored = true;
+            if (live) restored = await RestoreTuningAsync(previous).ConfigureAwait(false);
+            else _settings.Current = previous;
+            return Ok() with
+            {
+                Ok = false,
+                Message = restored
+                    ? $"Không lưu được settings.json ({ex.Message}); đã giữ cấu hình cũ."
+                    : $"Không lưu được settings.json ({ex.Message}) và không quay về được cấu hình cũ; chạy: sudo lunadns cleanup",
+            };
+        }
+        return Ok() with { Tuning = DaemonTuning.From(updated), CustomDoh = wanted };
+    }
+
+    private static string? DescribeCustomDoh(CustomDoh custom) =>
+        custom.Endpoint is not { Length: > 0 and <= CustomDoh.MaxEndpointLength } || !CustomDohParser.TryParseEndpoint(custom.Endpoint, out _)
+            ? "URL DoH Tự nhập không hợp lệ."
+        : custom.ManualAddresses is null || custom.ResolvedAddresses is null ? "Thiếu danh sách IP của máy DoH Tự nhập."
+        : custom.ManualAddresses.Count > CustomDoh.MaxAddresses || custom.ResolvedAddresses.Count > CustomDoh.MaxAddresses
+            ? $"Mỗi danh sách IP tối đa {CustomDoh.MaxAddresses} địa chỉ."
+        : !custom.ManualAddresses.All(IsAddress) || !custom.ResolvedAddresses.All(IsAddress) ? "IP của máy DoH Tự nhập không hợp lệ."
+        : CustomDohParser.ToServer(custom) is null ? "Máy DoH Tự nhập chưa có IP nào."
+        : null;
+
+    private static bool IsAddress(string? value) =>
+        value is not null && CustomDohParser.TryParseAddresses(value, out var parsed) && parsed.Count == 1;
+
+    /// <summary>Custom chỉ nhận khi đã lưu máy Tự nhập dùng được; kiểm trong SetTuningAsync vì cần settings hiện tại.</summary>
     private static string? DescribeTuning(DaemonTuning tuning) =>
-        !Enum.IsDefined(tuning.Doh) || tuning.Doh == DohProvider.Custom ? "Máy chủ DoH không hợp lệ."
+        !Enum.IsDefined(tuning.Doh) ? "Máy chủ DoH không hợp lệ."
         : !Enum.IsDefined(tuning.SplitMode) ? "Điểm cắt gói không hợp lệ."
         : tuning.SplitDelayMs is < 0 or > AppSettings.MaxSplitDelayMs ? $"Độ trễ phải trong 0–{AppSettings.MaxSplitDelayMs} ms."
         : null;

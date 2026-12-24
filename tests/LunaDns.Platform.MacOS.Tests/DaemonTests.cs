@@ -597,6 +597,146 @@ public sealed class DaemonCommandsTests : IAsyncLifetime
         Assert.Equal(DohProvider.Cloudflare, read.Tuning!.Doh);
     }
 
+    private static readonly CustomDoh GoodCustom = new() { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] };
+
+    private static readonly CustomDoh OtherCustom = new() { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.10"] };
+
+    private static Task<DaemonResponse> SetCustom(DaemonCommands commands, CustomDoh? custom) =>
+        commands.HandleAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: custom), CancellationToken.None);
+
+    private static Task<DaemonResponse> UseCustom(DaemonCommands commands) =>
+        commands.HandleAsync(new DaemonRequest(DaemonProtocol.SetTuning, Tuning: new DaemonTuning(DohProvider.Custom, SplitMode.FirstByte, false, 0)),
+            CancellationToken.None);
+
+    [Fact]
+    public async Task Set_custom_doh_stores_it_and_get_tuning_returns_it()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+
+        var response = await SetCustom(commands, GoodCustom);
+
+        Assert.True(response.Ok);
+        Assert.True(GoodCustom.SameAs(store.Load().CustomDoh));
+        Assert.Equal(DohProvider.Cloudflare, store.Load().EffectiveDoh()); // storing does not select it
+        var read = await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None);
+        Assert.True(GoodCustom.SameAs(read.CustomDoh));
+    }
+
+    [Fact]
+    public async Task Get_tuning_has_no_custom_doh_when_none_is_stored()
+    {
+        using var dir = new TempDirectory();
+        var commands = CreateCommands(new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json")));
+        Assert.Null((await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None)).CustomDoh);
+    }
+
+    public static TheoryData<CustomDoh?> BadCustomDoh => new()
+    {
+        null,
+        new CustomDoh { Endpoint = "http://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "doh.example", ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "https://user@doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query#x", ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "https://doh.example/" + new string('a', CustomDoh.MaxEndpointLength), ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = ["not-an-ip"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["1"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9 8.8.8.8"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = [.. Enumerable.Range(1, CustomDoh.MaxAddresses + 1).Select(i => $"10.0.0.{i}")] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = [.. Enumerable.Range(1, CustomDoh.MaxAddresses + 1).Select(i => $"10.0.0.{i}")] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = null!, ResolvedAddresses = ["9.9.9.9"] },
+        new CustomDoh { Endpoint = "https://doh.example/dns-query" }, // no address at all
+    };
+
+    [Theory]
+    [MemberData(nameof(BadCustomDoh))]
+    public async Task Set_custom_doh_refuses_bad_input_without_touching_anything(CustomDoh? bad)
+    {
+        using var dir = new TempDirectory();
+        var commands = CreateCommands(new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json")));
+
+        var response = await SetCustom(commands, bad);
+
+        Assert.False(response.Ok);
+        Assert.False(string.IsNullOrEmpty(response.Message));
+        Assert.NotNull(response.Status);
+        Assert.False(File.Exists(Path.Combine(dir.Path, "settings.json")));
+    }
+
+    [Fact]
+    public async Task Set_tuning_accepts_custom_once_a_custom_doh_is_stored()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+
+        var before = await UseCustom(commands);
+        Assert.False(before.Ok);
+        Assert.Contains("Tự nhập", before.Message, StringComparison.Ordinal);
+
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+        var after = await UseCustom(commands);
+        Assert.True(after.Ok);
+        Assert.Equal(DohProvider.Custom, store.Load().EffectiveDoh());
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_reports_unwritable_settings_and_keeps_the_old_one()
+    {
+        using var dir = new TempDirectory();
+        var path = Path.Combine(dir.Path, "settings.json");
+        Directory.CreateDirectory(path); // a directory where the file should be: Save throws
+        var commands = CreateCommands(new JsonFileSettingsStore(path));
+
+        var response = await SetCustom(commands, GoodCustom);
+
+        Assert.False(response.Ok);
+        Assert.Contains("settings.json", response.Message, StringComparison.Ordinal);
+        Assert.Null((await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None)).CustomDoh);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_applies_live_when_custom_is_in_use()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+        Assert.True((await commands.HandleAsync(new DaemonRequest(DaemonProtocol.Enable, FeatureKeys.DnsRouting), CancellationToken.None)).Ok);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+        Assert.True((await UseCustom(commands)).Ok);
+
+        var response = await SetCustom(commands, OtherCustom);
+
+        Assert.True(response.Ok);
+        Assert.True(OtherCustom.SameAs(store.Load().CustomDoh));
+        Assert.True(response.Status!.DnsRouting);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_rolls_back_when_live_apply_fails()
+    {
+        using var dir = new TempDirectory();
+        var services = new FlakyDnsServices();
+        await using var features = new FeatureSet(_journal, new SystemChanges(_journal, _cfg), services);
+        var domainList = DaemonHarness.Idle(features, dir.Path);
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = new DaemonCommands(features, _journal, "test", store, domainList);
+        Assert.True((await commands.HandleAsync(new DaemonRequest(DaemonProtocol.Enable, FeatureKeys.DnsRouting), CancellationToken.None)).Ok);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+        Assert.True((await UseCustom(commands)).Ok);
+        services.FailNextDnsStart = true;
+
+        var response = await SetCustom(commands, OtherCustom);
+
+        Assert.False(response.Ok);
+        Assert.Contains("đã giữ cấu hình cũ", response.Message, StringComparison.Ordinal);
+        Assert.True(response.Status!.DnsRouting);
+        var read = await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None);
+        Assert.True(GoodCustom.SameAs(read.CustomDoh));
+        Assert.True(GoodCustom.SameAs(store.Load().CustomDoh));
+    }
+
     /// <summary>Stub DNS khởi động lỗi đúng một lần khi FailNextDnsStart bật (giả lập cổng cũ chưa nhả).</summary>
     private sealed class FlakyDnsServices : IFeatureServices
     {

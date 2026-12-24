@@ -13,7 +13,7 @@ namespace LunaDns.Platform.MacOS.Daemon;
 /// <summary>
 /// Giao thức giữa giao diện/CLI (quyền user) và daemon (root, launchd): mỗi kết nối một dòng JSON yêu cầu, một dòng JSON trả lời.
 /// Lệnh: <c>ping</c>, <c>status</c>, <c>enable</c> (kèm Feature), <c>disable</c> (kèm Feature), <c>disable-all</c>,
-/// <c>get-domains</c>, <c>set-domains</c> (kèm Domains), <c>get-tuning</c>, <c>set-tuning</c> (kèm Tuning),
+/// <c>get-domains</c>, <c>set-domains</c> (kèm Domains), <c>get-tuning</c>, <c>set-tuning</c> (kèm Tuning), <c>set-custom-doh</c> (kèm CustomDoh, 0.17),
 /// <c>get-domain-list</c>, <c>set-domain-list</c> (kèm Envelope), <c>set-domain-list-enabled</c> (kèm Enabled),
 /// <c>set-auto-resume</c> (kèm Enabled, F1), <c>get-log</c> (kèm Lines tuỳ chọn, F3). <c>disable-all</c> kèm SessionEnd = true (đăng xuất/tắt máy) thì không xoá wanted.
 /// </summary>
@@ -32,6 +32,7 @@ public static class DaemonProtocol
     public const string SetDomains = "set-domains";
     public const string GetTuning = "get-tuning";
     public const string SetTuning = "set-tuning";
+    public const string SetCustomDoh = "set-custom-doh";
     public const string GetDomainList = "get-domain-list";
     public const string SetDomainList = "set-domain-list";
     public const string SetDomainListEnabled = "set-domain-list-enabled";
@@ -88,6 +89,7 @@ public static class DaemonProtocol
 [JsonSerializable(typeof(DaemonRequest))]
 [JsonSerializable(typeof(DaemonResponse))]
 [JsonSerializable(typeof(DaemonTuning))]
+[JsonSerializable(typeof(CustomDoh))]
 [JsonSerializable(typeof(DaemonDomainList))]
 [JsonSerializable(typeof(DaemonDomainListResult))]
 [JsonSerializable(typeof(DaemonResume))]
@@ -98,15 +100,17 @@ internal sealed partial class DaemonJsonContext : JsonSerializerContext;
 /// Feature là khoá trong FeatureKeys ("dns-routing", "sni-proxy"). SessionEnd chỉ dùng với disable-all: app thoát vì đăng
 /// xuất/tắt máy, không phải người dùng thoát, nên daemon giữ wanted (F1). Daemon cũ bỏ qua trường này.
 /// Lines: số dòng log muốn lấy với get-log (null: tối đa).
+/// CustomDoh: máy DoH Tự nhập (0.17); daemon cũ không gửi và trả "Lệnh lạ:" cho set-custom-doh.
 /// </summary>
 public sealed record DaemonRequest(string Command, string? Feature = null, bool AllowProxyOverride = false, DomainSelection? Domains = null,
-    DaemonTuning? Tuning = null, string? Envelope = null, bool? Enabled = null, bool? SessionEnd = null, int? Lines = null);
+    DaemonTuning? Tuning = null, string? Envelope = null, bool? Enabled = null, bool? SessionEnd = null, int? Lines = null, CustomDoh? CustomDoh = null);
 
 /// <summary>
 /// Outcome/Error là tên enum FeatureOutcome/FeatureError dạng chuỗi (để client cũ không vỡ khi thêm giá trị).
 /// Message là câu tiếng Việt cho người dùng khi Ok = false. Log: đuôi log đã che của get-log (F3).
 /// Code: mã máy đọc cho câu trả lời không thuộc một tính năng (hiện chỉ <see cref="DaemonProtocol.NotConsoleUser"/>, B4);
 /// daemon cũ không gửi, giao diện cũ bỏ qua.
+/// CustomDoh: máy DoH Tự nhập (0.17); daemon cũ không gửi và trả "Lệnh lạ:" cho set-custom-doh.
 /// </summary>
 public sealed record DaemonResponse(
     bool Ok,
@@ -121,7 +125,8 @@ public sealed record DaemonResponse(
     DaemonDomainListResult? DomainListResult = null,
     DaemonResume? Resume = null,
     string[]? Log = null,
-    string? Code = null);
+    string? Code = null,
+    CustomDoh? CustomDoh = null);
 
 /// <summary>Máy DoH và tổ hợp cắt gói của daemon (D3). Enum dạng chuỗi camelCase ("quad9", "midSni").</summary>
 public sealed record DaemonTuning(DohProvider Doh, SplitMode SplitMode, bool SplitRecords, int SplitDelayMs)
