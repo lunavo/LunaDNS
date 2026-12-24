@@ -1,8 +1,8 @@
-<!-- Mở bằng bấm đúp (cần bật Windows Sandbox). Sửa HostFolder nếu repo không ở D:\Projects\lunadns. -->
+<!-- Mở bằng bấm đúp (cần bật Windows Sandbox). Sửa HostFolder nếu repo không ở D:\Projects\LunaDNS. -->
 <Configuration>
   <MappedFolders>
     <MappedFolder>
-      <HostFolder>D:\Projects\lunadns\artifacts</HostFolder>
+      <HostFolder>D:\Projects\LunaDNS\artifacts</HostFolder>
       <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\artifacts</SandboxFolder>
       <ReadOnly>true</ReadOnly>
     </MappedFolder>

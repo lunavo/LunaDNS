@@ -41,7 +41,7 @@ pwsh build/publish.ps1
 
 `-Version x.y.z` để đặt phiên bản khác; mặc định lấy `<Version>` trong `src/LunaDns.App/LunaDns.App.csproj`.
 
-Muốn thử bản build trên máy sạch: bật Windows Sandbox rồi bấm đúp `build/sandbox/LunaDNS.wsb`. File này gắn `artifacts\` (chỉ đọc) lên Desktop của sandbox. Repo không nằm ở `D:\Projects\lunadns` thì sửa `HostFolder`.
+Muốn thử bản build trên máy sạch: bật Windows Sandbox rồi bấm đúp `build/sandbox/LunaDNS.wsb`. File này gắn `artifacts\` (chỉ đọc) lên Desktop của sandbox. Repo không nằm ở `D:\Projects\LunaDNS` thì sửa `HostFolder`.
 
 ### macOS
 
