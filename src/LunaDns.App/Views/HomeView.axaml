@@ -57,8 +57,8 @@
                     <MenuItem Header="{x:Static app:Strings.VerdictRecheck}" Command="{Binding CheckCommand}" />
                     <MenuItem Header="{x:Static app:Strings.ApplyRecommendedButton}" Command="{Binding ApplyRecommendedCommand}" />
                     <MenuItem Header="{x:Static app:Strings.TuneButton}" Command="{Binding TuneCommand}" />
-                    <MenuItem Header="{x:Static app:Strings.DiagnosticsButton}" Command="{Binding DiagnosticsCommand}" />
-                    <MenuItem Header="{x:Static app:Strings.OpenLogFolderButton}" Command="{Binding OpenLogFolderCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.DiagnosticsButton}" Command="{Binding Diagnostics.DiagnosticsCommand}" />
+                    <MenuItem Header="{x:Static app:Strings.OpenLogFolderButton}" Command="{Binding Diagnostics.OpenLogFolderCommand}" />
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>

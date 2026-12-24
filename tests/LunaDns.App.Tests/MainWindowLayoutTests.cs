@@ -100,8 +100,8 @@ public sealed class MainWindowLayoutTests
     [InlineData("Home", "{Binding StillStuckItems}", "ZoneCheck", "ZoneStatus")]
     [InlineData("Home", "{Binding RetuneFailureText}", "ZoneCheck", "ZoneStatus")] // 0.16: lý do tự dò lại + nút Dò lại ở thẻ Kết luận
     [InlineData("Home", "{Binding ProbeLines}", "ZoneCheck", "ZoneStatus")]
-    [InlineData("Home", "{Binding OpenLogFolderCommand}", "ZoneCheck", "ZoneStatus")] // menu "…" của thẻ Kết luận
-    [InlineData("Home", "{Binding DiagnosticsCommand}", "ZoneCheck", "ZoneStatus")]
+    [InlineData("Home", "{Binding Diagnostics.OpenLogFolderCommand}", "ZoneCheck", "ZoneStatus")] // menu "…" của thẻ Kết luận
+    [InlineData("Home", "{Binding Diagnostics.DiagnosticsCommand}", "ZoneCheck", "ZoneStatus")]
     [InlineData("Home", "{Binding NetworkLine}", "ZoneStatus", null)]
     [InlineData("Home", "{Binding Features}", "ZoneStatus", null)]
     [InlineData("Home", "{Binding DomainGroups}", "ZoneStatus", null)]
@@ -116,9 +116,9 @@ public sealed class MainWindowLayoutTests
     [InlineData("Settings", "{Binding UninstallAppCommand}", "ZoneCleanup", "ZoneDiagnostics")]
     [InlineData("Settings", "{Binding ClearNetworkProfilesCommand}", "ZoneCleanup", "ZoneDiagnostics")]
     [InlineData("Settings", "Strings.UninstallHint}", "ZoneCleanup", "ZoneDiagnostics")]
-    [InlineData("Settings", "{Binding DiagnosticsCommand}", "ZoneDiagnostics", null)]
-    [InlineData("Settings", "{Binding OpenLogFolderCommand}", "ZoneDiagnostics", null)]
-    [InlineData("Settings", "{Binding CopySummaryCommand}", "ZoneDiagnostics", null)]
+    [InlineData("Settings", "{Binding Diagnostics.DiagnosticsCommand}", "ZoneDiagnostics", null)]
+    [InlineData("Settings", "{Binding Diagnostics.OpenLogFolderCommand}", "ZoneDiagnostics", null)]
+    [InlineData("Settings", "{Binding Diagnostics.CopySummaryCommand}", "ZoneDiagnostics", null)]
     public void Control_sits_in_its_zone(string view, string binding, string zone, string? nextZone)
     {
         var index = IndexOf(view, binding);

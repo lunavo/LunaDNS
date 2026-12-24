@@ -139,9 +139,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         CheckCommand = new AsyncCommand(CheckAsync, OnError, () => !_isTuning);
         ApplyRecommendedCommand = new AsyncCommand(ApplyRecommendedAsync, OnError, () => !_isTuning);
         DisableAllCommand = new AsyncCommand(DisableAllAsync, OnError, () => _anyOn || HasAttention);
-        DiagnosticsCommand = new AsyncCommand(DiagnosticsAsync, OnError);
-        CopySummaryCommand = new AsyncCommand(CopySummaryAsync, OnError);
-        OpenLogFolderCommand = new AsyncCommand(OpenLogFolderAsync, OnError);
+        Diagnostics = new DiagnosticsViewModel(shell, _services.Paths.LogDirectory, WriteReportAsync, BuildSummaryInput,
+            (text, tone, reveal) => ShowMessage(text, tone, reveal: reveal), OnError, _logger);
         RevealReportCommand = new AsyncCommand(RevealReportAsync, OnError);
         CheckUpdateCommand = new AsyncCommand(CheckUpdateAsync, OnError);
         UninstallAppCommand = new AsyncCommand(UninstallAppAsync, OnError);
@@ -165,7 +164,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         VerdictActionCommand = new AsyncCommand(RunVerdictActionAsync, OnError);
         EnableBothCommand = new AsyncCommand(EnableBothAsync, OnError);
         OpenHostsFolderCommand = new AsyncCommand(OpenHostsFolderAsync, OnError);
-        _stillStuckCommands = new StillStuckCommands(EnableBothCommand, TuneCommand, OpenHostsFolderCommand, DiagnosticsCommand);
+        _stillStuckCommands = new StillStuckCommands(EnableBothCommand, TuneCommand, OpenHostsFolderCommand, Diagnostics.DiagnosticsCommand);
         if (networkIdentity is not null)
         {
             if (OpenProfiles(_services.Paths.ProfilesFile) is { } store)
@@ -280,13 +279,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     public AsyncCommand DisableAllCommand { get; }
 
-    public AsyncCommand DiagnosticsCommand { get; }
-
-    /// <summary>Chép bản tóm tắt ngắn (không IP) vào clipboard để dán cho người hỗ trợ.</summary>
-    public AsyncCommand CopySummaryCommand { get; }
-
-    /// <summary>U2: thư mục log của giao diện (~/Library/Application Support/LunaDNS/logs, %ProgramData%\LunaDNS\logs).</summary>
-    public AsyncCommand OpenLogFolderCommand { get; }
+    public DiagnosticsViewModel Diagnostics { get; }
 
     public AsyncCommand RevealReportCommand { get; }
 
@@ -1456,53 +1449,26 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         RequestRoute();
     });
 
-    private async Task DiagnosticsAsync()
+    private async Task<string> WriteReportAsync()
     {
-        ShowMessage(Strings.DiagnosticsRunning, Tone.Info);
-        try
-        {
-            var domainList = await Task.Run(_services.GetDomainListAsync);
-            var serviceLog = await Task.Run(() => PlatformInfo.ServiceLogAsync(_services));
-            var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
-                domainList: domainList, serviceLog: serviceLog,
-                settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
-                domains: _services.Settings.Domains, tune: _services.LastTune, logger: _logger));
-            // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
-            ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogReportFailed(_logger, ex);
-            ShowMessage(Strings.Format(nameof(Strings.ReportFailedFormat), ex.Message), Tone.Error);
-        }
+        var domainList = await Task.Run(_services.GetDomainListAsync);
+        var serviceLog = await Task.Run(() => PlatformInfo.ServiceLogAsync(_services));
+        // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
+        return await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
+            domainList: domainList, serviceLog: serviceLog,
+            settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
+            domains: _services.Settings.Domains, tune: _services.LastTune, logger: _logger));
     }
 
     /// <summary>Cấu hình đang lưu, một dòng phụ ở header mục Nâng cao khi thu gọn ("FirstByte · 0 ms · Cloudflare").</summary>
     public string AdvancedSummary => TuningText.Summary(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
 
-    private async Task CopySummaryAsync()
+    private DiagnosticSummaryInput BuildSummaryInput()
     {
         var status = _services.Features.Status;
-        var text = DiagnosticSummary.Build(new DiagnosticSummaryInput(
+        return new DiagnosticSummaryInput(
             AppInfo.Version.ToString(), PlatformInfo.CreateDiagnostics(_services).OsVersion(), AdvancedSummary,
-            status.DnsRouting, status.SniProxy, _services.LastProbe, _services.LastTune));
-        var (message, tone) = SummaryCopyNotice.For(await _shell.SetClipboardTextAsync(text));
-        ShowMessage(message, tone);
-    }
-
-    private Task OpenLogFolderAsync()
-    {
-        var folder = _services.Paths.LogDirectory;
-        try
-        {
-            Directory.CreateDirectory(folder);
-            _shell.OpenFolder(folder);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            ShowMessage(Strings.Format(nameof(Strings.OpenFolderFailedFormat), ex.Message), Tone.Error);
-        }
-        return Task.CompletedTask;
+            status.DnsRouting, status.SniProxy, _services.LastProbe, _services.LastTune);
     }
 
     private Task RevealReportAsync()
@@ -1981,9 +1947,6 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Kiểm tra đường đi qua LunaDNS lỗi.")]
     private static partial void LogRouteFailed(ILogger logger, Exception error);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Không ghi được báo cáo chẩn đoán.")]
-    private static partial void LogReportFailed(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Không hỏi được trạng thái.")]
     private static partial void LogPollFailed(ILogger logger, Exception error);

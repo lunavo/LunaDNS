@@ -155,14 +155,14 @@
       <TextBlock Classes="zone" Text="{x:Static app:Strings.ZoneDiagnostics}" />
       <Border Classes="card">
         <WrapPanel>
-          <Button Command="{Binding DiagnosticsCommand}" Margin="0,0,8,0">
+          <Button Command="{Binding Diagnostics.DiagnosticsCommand}" Margin="0,0,8,0">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Classes="button" Data="{DynamicResource Icon.Diagnostics}" />
               <TextBlock Text="{x:Static app:Strings.DiagnosticsReportButton}" />
             </StackPanel>
           </Button>
-          <Button x:Name="CopySummaryButton" Command="{Binding CopySummaryCommand}" Content="{x:Static app:Strings.CopySummaryButton}" Margin="0,0,8,0" />
-          <Button Command="{Binding OpenLogFolderCommand}" Content="{x:Static app:Strings.OpenLogFolderButton}" />
+          <Button x:Name="CopySummaryButton" Command="{Binding Diagnostics.CopySummaryCommand}" Content="{x:Static app:Strings.CopySummaryButton}" Margin="0,0,8,0" />
+          <Button Command="{Binding Diagnostics.OpenLogFolderCommand}" Content="{x:Static app:Strings.OpenLogFolderButton}" />
         </WrapPanel>
       </Border>
 
