@@ -335,6 +335,45 @@ public sealed class AppServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task Re_resolve_sends_the_server_it_started_from_as_expected()
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { CustomDoh = ServerA };
+
+        await services.RefreshCustomDohAsync(TimeSpan.FromSeconds(5), CancellationToken.None,
+            (custom, _) => Task.FromResult(custom with { ResolvedAddresses = ["198.51.100.1"] }));
+
+        Assert.Same(ServerA, Assert.Single(controller.ExpectedCustomDoh));
+    }
+
+    [Fact]
+    public async Task Save_sends_no_expected_server()
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { CustomDoh = ServerA };
+
+        await services.SetCustomDohAsync(ServerA with { Endpoint = "https://b.example/dns-query" });
+
+        Assert.Null(Assert.Single(controller.ExpectedCustomDoh));
+    }
+
+    [Fact]
+    public async Task Re_resolve_treats_a_changed_server_refusal_as_not_re_resolved()
+    {
+        var controller = new SelectionOnlyController { ServerChanged = true };
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { CustomDoh = ServerA };
+
+        var resolved = await services.RefreshCustomDohAsync(TimeSpan.FromSeconds(5), CancellationToken.None,
+            (custom, _) => Task.FromResult(custom with { ResolvedAddresses = ["198.51.100.1"] }));
+
+        Assert.Null(resolved);
+        Assert.Same(ServerA, services.Settings.CustomDoh);
+    }
+
+    [Fact]
     public void Live_doh_on_windows_sends_custom_unchanged()
     {
         var settings = new AppSettings().WithDoh(DohProvider.Custom);
@@ -394,10 +433,18 @@ public sealed class AppServicesTests : IDisposable
 
         public List<CustomDoh> StoredCustomDoh { get; } = [];
 
-        public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom)
+        public List<CustomDoh?> ExpectedCustomDoh { get; } = [];
+
+        /// <summary>Simulates the service refusing because its server is no longer the expected one.</summary>
+        public bool ServerChanged { get; set; }
+
+        public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom, CustomDoh? expected = null)
         {
             StoredCustomDoh.Add(custom);
-            return Task.FromResult(new CustomDohApplyResult(true, null, custom));
+            ExpectedCustomDoh.Add(expected);
+            return Task.FromResult(ServerChanged
+                ? new CustomDohApplyResult(false, null, custom, ServerChanged: true)
+                : new CustomDohApplyResult(true, null, custom));
         }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

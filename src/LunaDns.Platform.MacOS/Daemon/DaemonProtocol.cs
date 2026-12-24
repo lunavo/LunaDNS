@@ -13,7 +13,8 @@ namespace LunaDns.Platform.MacOS.Daemon;
 /// <summary>
 /// Giao thức giữa giao diện/CLI (quyền user) và daemon (root, launchd): mỗi kết nối một dòng JSON yêu cầu, một dòng JSON trả lời.
 /// Lệnh: <c>ping</c>, <c>status</c>, <c>enable</c> (kèm Feature), <c>disable</c> (kèm Feature), <c>disable-all</c>,
-/// <c>get-domains</c>, <c>set-domains</c> (kèm Domains), <c>get-tuning</c>, <c>set-tuning</c> (kèm Tuning), <c>set-custom-doh</c> (kèm CustomDoh, 0.17),
+/// <c>get-domains</c>, <c>set-domains</c> (kèm Domains), <c>get-tuning</c>, <c>set-tuning</c> (kèm Tuning),
+/// <c>set-custom-doh</c> (kèm CustomDoh và ExpectedCustomDoh tuỳ chọn, 0.17; lệch thì Code = <see cref="DaemonProtocol.CustomDohChanged"/>),
 /// <c>get-domain-list</c>, <c>set-domain-list</c> (kèm Envelope), <c>set-domain-list-enabled</c> (kèm Enabled),
 /// <c>set-auto-resume</c> (kèm Enabled, F1), <c>get-log</c> (kèm Lines tuỳ chọn, F3). <c>disable-all</c> kèm SessionEnd = true (đăng xuất/tắt máy) thì không xoá wanted.
 /// </summary>
@@ -47,6 +48,12 @@ public static class DaemonProtocol
 
     /// <summary>Câu từ chối. Dịch vụ nền 0.10.0 trở về trước chỉ gửi câu này, không có mã, nên giao diện nhận ra qua đúng câu này.</summary>
     public const string NotConsoleUserMessage = "Chỉ người đang dùng máy này (hoặc root) mới điều khiển được LunaDNS.";
+
+    /// <summary>
+    /// 0.17: <see cref="DaemonResponse.Code"/> when set-custom-doh carries ExpectedCustomDoh and the stored server (endpoint
+    /// or manual addresses) is no longer that one. Nothing was changed.
+    /// </summary>
+    public const string CustomDohChanged = "custom-doh-changed";
 
     /// <summary>Dịch vụ nền từ chối vì tài khoản khác đang ngồi trước máy: mã mới, hoặc câu cũ của dịch vụ nền cũ.</summary>
     public static bool IsNotConsoleUser(DaemonResponse response)
@@ -101,14 +108,20 @@ internal sealed partial class DaemonJsonContext : JsonSerializerContext;
 /// xuất/tắt máy, không phải người dùng thoát, nên daemon giữ wanted (F1). Daemon cũ bỏ qua trường này.
 /// Lines: số dòng log muốn lấy với get-log (null: tối đa).
 /// CustomDoh: máy DoH Tự nhập (0.17); daemon cũ không gửi và trả "Lệnh lạ:" cho set-custom-doh.
+/// ExpectedCustomDoh (0.17, set-custom-doh): compare-and-set for a background re-resolve. Only Endpoint and ManualAddresses
+/// are compared (ordinal); if the stored server differs, or none is stored, nothing changes and Code is
+/// <see cref="DaemonProtocol.CustomDohChanged"/>. Null: store unconditionally (the user's own Save). A service that predates
+/// the field ignores it, like SessionEnd.
 /// </summary>
 public sealed record DaemonRequest(string Command, string? Feature = null, bool AllowProxyOverride = false, DomainSelection? Domains = null,
-    DaemonTuning? Tuning = null, string? Envelope = null, bool? Enabled = null, bool? SessionEnd = null, int? Lines = null, CustomDoh? CustomDoh = null);
+    DaemonTuning? Tuning = null, string? Envelope = null, bool? Enabled = null, bool? SessionEnd = null, int? Lines = null, CustomDoh? CustomDoh = null,
+    CustomDoh? ExpectedCustomDoh = null);
 
 /// <summary>
 /// Outcome/Error là tên enum FeatureOutcome/FeatureError dạng chuỗi (để client cũ không vỡ khi thêm giá trị).
 /// Message là câu tiếng Việt cho người dùng khi Ok = false. Log: đuôi log đã che của get-log (F3).
-/// Code: mã máy đọc cho câu trả lời không thuộc một tính năng (hiện chỉ <see cref="DaemonProtocol.NotConsoleUser"/>, B4);
+/// Code: mã máy đọc cho câu trả lời không thuộc một tính năng (<see cref="DaemonProtocol.NotConsoleUser"/>, B4;
+/// <see cref="DaemonProtocol.CustomDohChanged"/>, 0.17);
 /// daemon cũ không gửi, giao diện cũ bỏ qua.
 /// CustomDoh: máy DoH Tự nhập (0.17); daemon cũ không gửi và trả "Lệnh lạ:" cho set-custom-doh.
 /// </summary>

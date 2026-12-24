@@ -36,8 +36,11 @@ internal enum ShutdownReason
     Update,
 }
 
-/// <summary>Result of <see cref="IFeatureController.SetCustomDohAsync"/>: <paramref name="Stored"/> is what the owner really keeps.</summary>
-internal sealed record CustomDohApplyResult(bool Success, string? Message, CustomDoh Stored);
+/// <summary>
+/// Result of <see cref="IFeatureController.SetCustomDohAsync"/>: <paramref name="Stored"/> is what the owner really keeps.
+/// <paramref name="ServerChanged"/>: refused because the owner's server is no longer the expected one (nothing to show).
+/// </summary>
+internal sealed record CustomDohApplyResult(bool Success, string? Message, CustomDoh Stored, bool ServerChanged = false);
 
 /// <summary>Giá trị đặc biệt của <see cref="IFeatureController.ShutdownAsync"/>.</summary>
 internal static class ShutdownOutcome
@@ -94,7 +97,11 @@ internal interface IFeatureController : IDomainListSink, IAsyncDisposable
     Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate, Action? restore = null);
 
     /// <summary>Stores the custom DoH server where the features really run. Windows: nothing to send. macOS: set-custom-doh; the service validates, applies and saves.</summary>
-    Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom);
+    /// <param name="expected">
+    /// Background re-resolve: the server it started from. macOS stores only while the service still holds that server
+    /// (endpoint and manual addresses); null stores unconditionally (the user's own Save). Windows ignores it.
+    /// </param>
+    Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom, CustomDoh? expected = null);
 
     /// <summary>
     /// Công tắc "Tự cập nhật danh sách" (D4). Bản daemon tự lưu vào settings.json của nó; bản Local để AppServices lưu sau khi áp.

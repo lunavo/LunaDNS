@@ -151,7 +151,8 @@ internal sealed partial class LocalFeatureController : IFeatureController
     }
 
     /// <summary>Windows: the app's settings.json is the owner, so there is nothing to send.</summary>
-    public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom) => Task.FromResult(new CustomDohApplyResult(true, null, custom));
+    public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom, CustomDoh? expected = null) =>
+        Task.FromResult(new CustomDohApplyResult(true, null, custom));
 
     public async Task<int> ShutdownAsync(ShutdownReason reason)
     {

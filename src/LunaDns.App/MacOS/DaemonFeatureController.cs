@@ -148,14 +148,20 @@ internal sealed partial class DaemonFeatureController : IFeatureController
             ? new TuningState(tuning.Doh, tuning.ToCandidate(), response.CustomDoh)
             : null;
 
-    /// <summary>The service caps each address list at 16, so cut here and report what was really stored.</summary>
-    public async Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom)
+    /// <summary>
+    /// The service caps each address list at 16, so cut here and report what was really stored. The expected server goes
+    /// capped the same way and without resolved addresses, which the service does not compare.
+    /// </summary>
+    public async Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom, CustomDoh? expected = null)
     {
         ArgumentNullException.ThrowIfNull(custom);
         var capped = custom.Capped();
-        var response = await SendAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: capped)).ConfigureAwait(false);
+        var expectedServer = expected is null ? null : expected.Capped() with { ResolvedAddresses = [] };
+        var response = await SendAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: capped, ExpectedCustomDoh: expectedServer))
+            .ConfigureAwait(false);
         if (response is null) return new(false, ErrorMessages.For(FeatureError.ServiceUnavailable), capped);
         if (response.Ok) return new(true, null, capped);
+        if (response.Code == DaemonProtocol.CustomDohChanged) return new(false, null, capped, ServerChanged: true);
         return new(false, IsUnknownCommand(response) ? Strings.DaemonNeedsUpdateTuning : response.Message, capped);
     }
 

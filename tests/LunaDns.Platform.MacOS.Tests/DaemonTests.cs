@@ -601,8 +601,123 @@ public sealed class DaemonCommandsTests : IAsyncLifetime
 
     private static readonly CustomDoh OtherCustom = new() { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.10"] };
 
-    private static Task<DaemonResponse> SetCustom(DaemonCommands commands, CustomDoh? custom) =>
-        commands.HandleAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: custom), CancellationToken.None);
+    private static Task<DaemonResponse> SetCustom(DaemonCommands commands, CustomDoh? custom, CustomDoh? expected = null) =>
+        commands.HandleAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: custom, ExpectedCustomDoh: expected), CancellationToken.None);
+
+    private static readonly CustomDoh ManualCustom =
+        new() { Endpoint = "https://doh.example/dns-query", ManualAddresses = ["1.1.1.1"], ResolvedAddresses = ["9.9.9.9"] };
+
+    [Fact]
+    public async Task Set_custom_doh_with_matching_expected_stores_it_and_ignores_resolved_addresses()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+
+        var response = await SetCustom(commands, OtherCustom, expected: GoodCustom with { ResolvedAddresses = ["8.8.8.8"] });
+
+        Assert.True(response.Ok);
+        Assert.Null(response.Code);
+        Assert.True(OtherCustom.SameAs(store.Load().CustomDoh));
+    }
+
+    public static TheoryData<CustomDoh> MismatchedExpected => new()
+    {
+        GoodCustom with { Endpoint = "https://other.example/dns-query" },
+        GoodCustom with { Endpoint = "https://DOH.example/dns-query" }, // ordinal
+        GoodCustom with { ManualAddresses = ["1.1.1.1"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(MismatchedExpected))]
+    public async Task Set_custom_doh_refuses_a_stale_expected_server_without_changing_anything(CustomDoh expected)
+    {
+        using var dir = new TempDirectory();
+        var path = Path.Combine(dir.Path, "settings.json");
+        var store = new JsonFileSettingsStore(path);
+        var commands = CreateCommands(store);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+        var before = await File.ReadAllBytesAsync(path);
+
+        var response = await SetCustom(commands, OtherCustom, expected);
+
+        Assert.False(response.Ok);
+        Assert.Equal(DaemonProtocol.CustomDohChanged, response.Code);
+        Assert.False(string.IsNullOrEmpty(response.Message));
+        Assert.NotNull(response.Status);
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+        var read = await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None);
+        Assert.True(GoodCustom.SameAs(read.CustomDoh));
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_refuses_when_manual_addresses_were_removed_since()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+
+        var response = await SetCustom(commands, ManualCustom, expected: ManualCustom);
+
+        Assert.False(response.Ok);
+        Assert.Equal(DaemonProtocol.CustomDohChanged, response.Code);
+        Assert.True(GoodCustom.SameAs(store.Load().CustomDoh));
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_with_expected_refuses_when_nothing_is_stored()
+    {
+        using var dir = new TempDirectory();
+        var commands = CreateCommands(new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json")));
+
+        var response = await SetCustom(commands, GoodCustom, expected: GoodCustom);
+
+        Assert.False(response.Ok);
+        Assert.Equal(DaemonProtocol.CustomDohChanged, response.Code);
+        Assert.False(File.Exists(Path.Combine(dir.Path, "settings.json")));
+        Assert.Null((await commands.HandleAsync(new DaemonRequest(DaemonProtocol.GetTuning), CancellationToken.None)).CustomDoh);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_without_expected_overwrites_whatever_is_stored()
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+        Assert.True((await SetCustom(commands, ManualCustom)).Ok);
+
+        var response = await SetCustom(commands, OtherCustom);
+
+        Assert.True(response.Ok);
+        Assert.True(OtherCustom.SameAs(store.Load().CustomDoh));
+    }
+
+    public static TheoryData<CustomDoh> BadExpected => new()
+    {
+        GoodCustom with { Endpoint = null! },
+        GoodCustom with { Endpoint = "https://doh.example/" + new string('a', CustomDoh.MaxEndpointLength) },
+        GoodCustom with { ManualAddresses = null! },
+        GoodCustom with { ManualAddresses = [.. Enumerable.Range(1, CustomDoh.MaxAddresses + 1).Select(i => $"10.0.0.{i}")] },
+        GoodCustom with { ManualAddresses = [null!] },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadExpected))]
+    public async Task Set_custom_doh_refuses_a_malformed_expected_server(CustomDoh expected)
+    {
+        using var dir = new TempDirectory();
+        var store = new JsonFileSettingsStore(Path.Combine(dir.Path, "settings.json"));
+        var commands = CreateCommands(store);
+        Assert.True((await SetCustom(commands, GoodCustom)).Ok);
+
+        var response = await SetCustom(commands, OtherCustom, expected);
+
+        Assert.False(response.Ok);
+        Assert.False(string.IsNullOrEmpty(response.Message));
+        Assert.True(GoodCustom.SameAs(store.Load().CustomDoh));
+    }
 
     private static Task<DaemonResponse> UseCustom(DaemonCommands commands) =>
         commands.HandleAsync(new DaemonRequest(DaemonProtocol.SetTuning, Tuning: new DaemonTuning(DohProvider.Custom, SplitMode.FirstByte, false, 0)),

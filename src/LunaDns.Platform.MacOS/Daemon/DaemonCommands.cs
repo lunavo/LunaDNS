@@ -97,7 +97,7 @@ public sealed partial class DaemonCommands
             case DaemonProtocol.SetTuning:
                 return await SetTuningAsync(request.Tuning, cancellationToken).ConfigureAwait(false);
             case DaemonProtocol.SetCustomDoh:
-                return await SetCustomDohAsync(request.CustomDoh, cancellationToken).ConfigureAwait(false);
+                return await SetCustomDohAsync(request.CustomDoh, request.ExpectedCustomDoh, cancellationToken).ConfigureAwait(false);
             case DaemonProtocol.GetDomainList:
                 return Ok() with { DomainList = DaemonDomainList.From(_domainList.State) };
             case DaemonProtocol.SetDomainList:
@@ -246,13 +246,18 @@ public sealed partial class DaemonCommands
     /// <summary>
     /// 0.17. The app resolves the addresses; the service only validates and stores them, and re-applies when the custom
     /// server is the one in use. Same locking and rollback as set-tuning.
+    /// <paramref name="expected"/> (background re-resolve): store only while the stored server is still that one, checked
+    /// under the settings lock so a Save of another server in between wins.
     /// </summary>
-    private async Task<DaemonResponse> SetCustomDohAsync(CustomDoh? wanted, CancellationToken cancellationToken)
+    private async Task<DaemonResponse> SetCustomDohAsync(CustomDoh? wanted, CustomDoh? expected, CancellationToken cancellationToken)
     {
         if (wanted is null) return Refused("Thiếu máy DoH Tự nhập.");
         if (DescribeCustomDoh(wanted) is { } error) return Refused(error);
+        if (expected is not null && !IsBoundedServer(expected)) return Refused("Máy DoH Tự nhập dự kiến không hợp lệ.");
         using var held = await _settings.LockAsync(cancellationToken).ConfigureAwait(false);
         var previous = _settings.Current;
+        if (expected is not null && !SameServer(expected, previous.CustomDoh))
+            return Ok() with { Ok = false, Code = DaemonProtocol.CustomDohChanged, Message = "Máy DoH Tự nhập đã đổi; bỏ qua lần phân giải lại này." };
         var updated = previous with { CustomDoh = wanted };
         var live = previous.EffectiveDoh() == DohProvider.Custom;
         _settings.Current = updated;
@@ -300,6 +305,18 @@ public sealed partial class DaemonCommands
         : !custom.ManualAddresses.All(IsAddress) || !custom.ResolvedAddresses.All(IsAddress) ? "IP của máy DoH Tự nhập không hợp lệ."
         : CustomDohParser.ToServer(custom) is null ? "Máy DoH Tự nhập chưa có IP nào."
         : null;
+
+    /// <summary>Caps what a client can make the service compare; resolved addresses are never looked at.</summary>
+    private static bool IsBoundedServer(CustomDoh server) =>
+        server.Endpoint is { Length: <= CustomDoh.MaxEndpointLength }
+        && server.ManualAddresses is { Count: <= CustomDoh.MaxAddresses } manual
+        && manual.All(IsAddress);
+
+    /// <summary>Endpoint and manual addresses, ordinal; a missing stored server is different.</summary>
+    private static bool SameServer(CustomDoh expected, CustomDoh? stored) =>
+        stored is not null
+        && string.Equals(expected.Endpoint, stored.Endpoint, StringComparison.Ordinal)
+        && (stored.ManualAddresses ?? []).SequenceEqual(expected.ManualAddresses, StringComparer.Ordinal);
 
     private static bool IsAddress(string? value) =>
         value is not null && CustomDohParser.TryParseAddresses(value, out var parsed) && parsed.Count == 1;

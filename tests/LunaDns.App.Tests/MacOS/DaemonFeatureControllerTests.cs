@@ -618,6 +618,49 @@ public sealed class DaemonFeatureControllerTests
     }
 
     [Fact]
+    public async Task Set_custom_doh_sends_no_expected_server_unless_given()
+    {
+        await using var controller = Create();
+
+        await controller.SetCustomDohAsync(new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] });
+
+        Assert.Null(_daemon.LastRequest!.ExpectedCustomDoh);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_sends_the_expected_server_without_resolved_addresses()
+    {
+        await using var controller = Create();
+        var many = Enumerable.Range(1, 20).Select(i => $"10.0.0.{i}").ToArray();
+        var expected = new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = many, ResolvedAddresses = ["9.9.9.9"] };
+
+        await controller.SetCustomDohAsync(expected with { ResolvedAddresses = ["9.9.9.10"] }, expected);
+
+        var sent = _daemon.LastRequest!.ExpectedCustomDoh!;
+        Assert.Equal(expected.Endpoint, sent.Endpoint);
+        Assert.Equal(many.Take(CustomDoh.MaxAddresses), sent.ManualAddresses);
+        Assert.Empty(sent.ResolvedAddresses);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_reports_a_changed_server_without_a_message()
+    {
+        await using var controller = Create();
+        await controller.RefreshAsync();
+        _daemon.Reply = r => r.Command == DaemonProtocol.SetCustomDoh
+            ? new DaemonResponse(false, "Máy DoH Tự nhập đã đổi.", Code: DaemonProtocol.CustomDohChanged)
+            : null;
+        var custom = new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] };
+
+        var result = await controller.SetCustomDohAsync(custom, custom);
+
+        Assert.False(result.Success);
+        Assert.True(result.ServerChanged);
+        Assert.Null(result.Message);
+        Assert.False(controller.ServiceOutdated);
+    }
+
+    [Fact]
     public async Task Set_custom_doh_on_an_old_service_asks_for_reinstall()
     {
         await using var controller = Create();

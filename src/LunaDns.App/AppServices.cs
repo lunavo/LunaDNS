@@ -177,8 +177,9 @@ internal sealed partial class AppServices : IAsyncDisposable
             // Review I3: the user may have saved another server while this resolved. Pushing the stale one would
             // overwrite it in the background service, and the next start would copy it back into the app. Drop it.
             if (!SameServer(custom, Settings.CustomDoh)) return null;
-            // macOS: the background service owns the server; if it refuses, treat it as not re-resolved.
-            var stored = await Features.SetCustomDohAsync(resolved).ConfigureAwait(false);
+            // macOS: the background service owns the server; if it refuses, treat it as not re-resolved. The check above
+            // and the push are not atomic, so the service compares against the server this started from (custom-doh-changed).
+            var stored = await Features.SetCustomDohAsync(resolved, expected: custom).ConfigureAwait(false);
             return stored.Success ? stored.Stored : null;
         }
         catch (Exception ex) when (ex is DohException
