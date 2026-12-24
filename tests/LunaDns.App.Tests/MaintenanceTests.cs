@@ -227,10 +227,10 @@ public sealed class MaintenanceTests
 
         public List<string> Clipboard { get; } = [];
 
-        public Task SetClipboardTextAsync(string text)
+        public Task<bool> SetClipboardTextAsync(string text)
         {
             Clipboard.Add(text);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 

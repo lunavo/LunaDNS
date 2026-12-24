@@ -1486,8 +1486,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var text = DiagnosticSummary.Build(new DiagnosticSummaryInput(
             AppInfo.Version.ToString(), PlatformInfo.CreateDiagnostics(_services).OsVersion(), AdvancedSummary,
             status.DnsRouting, status.SniProxy, _services.LastProbe, _services.LastTune));
-        await _shell.SetClipboardTextAsync(text);
-        ShowMessage(Strings.SummaryCopied, Tone.Info);
+        var (message, tone) = SummaryCopyNotice.For(await _shell.SetClipboardTextAsync(text));
+        ShowMessage(message, tone);
     }
 
     private Task OpenLogFolderAsync()

@@ -83,6 +83,7 @@ internal static class Strings
     public static string HandshakeTlsTimeout => Get(nameof(HandshakeTlsTimeout));
     public static string HandshakeCertInvalid => Get(nameof(HandshakeCertInvalid));
     public static string HandshakeOther => Get(nameof(HandshakeOther));
+    public static string HandshakeNoAddress => Get(nameof(HandshakeNoAddress));
 
     /// <summary>"Định tuyến DNS" / "Proxy SNI" / "Định tuyến DNS và Proxy SNI" cho banner "Mạng này cần …".</summary>
     public static string Remedies(ProbeRemedies remedies) => remedies switch
@@ -148,6 +149,7 @@ internal static class Strings
     public static string BackButton => Get(nameof(BackButton));
     public static string CopySummaryButton => Get(nameof(CopySummaryButton));
     public static string SummaryCopied => Get(nameof(SummaryCopied));
+    public static string SummaryCopyFailed => Get(nameof(SummaryCopyFailed));
     public static string DiagnosticsReportButton => Get(nameof(DiagnosticsReportButton));
     public static string VersionFormat => Get(nameof(VersionFormat));
     public static string UninstallHint => Get(nameof(UninstallHint));

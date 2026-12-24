@@ -311,6 +311,7 @@
   <data name="HandshakeTlsTimeout" xml:space="preserve"><value>bắt tay TLS quá hạn</value></data>
   <data name="HandshakeCertInvalid" xml:space="preserve"><value>chứng chỉ sai</value></data>
   <data name="HandshakeOther" xml:space="preserve"><value>lỗi khác</value></data>
+  <data name="HandshakeNoAddress" xml:space="preserve"><value>không có địa chỉ DoH</value></data>
   <data name="ForgetNetwork" xml:space="preserve"><value>Quên mạng này</value></data>
   <data name="RememberPerNetworkSwitch" xml:space="preserve"><value>Nhớ cấu hình theo mạng</value></data>
   <data name="RememberPerNetworkHint" xml:space="preserve"><value>Lưu cấu hình đã chạy được cho từng mạng (nhận theo router) và tự dùng lại khi quay lại mạng đó.</value></data>
@@ -360,6 +361,7 @@
   <data name="ZoneDiagnostics" xml:space="preserve"><value>Chẩn đoán</value></data>
   <data name="CopySummaryButton" xml:space="preserve"><value>Sao chép tóm tắt</value></data>
   <data name="SummaryCopied" xml:space="preserve"><value>Đã chép tóm tắt chẩn đoán.</value></data>
+  <data name="SummaryCopyFailed" xml:space="preserve"><value>Không chép được vào clipboard. Hãy dùng Báo cáo chẩn đoán.</value></data>
   <data name="DiagnosticsReportButton" xml:space="preserve"><value>Tạo báo cáo chẩn đoán</value></data>
   <data name="NotifyFeatureStoppedTitle" xml:space="preserve"><value>LunaDNS đã tự tắt một tính năng</value></data>
   <data name="NotifyResumeFailedTitle" xml:space="preserve"><value>LunaDNS không tự bật lại được</value></data>

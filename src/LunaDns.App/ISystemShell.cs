@@ -18,8 +18,8 @@ internal interface ISystemShell
     /// <summary>Mở Finder/Explorer và chọn sẵn file (U2: báo cáo vừa lưu).</summary>
     void Reveal(string file);
 
-    /// <summary>Chép chữ vào clipboard của hệ điều hành (bản tóm tắt chẩn đoán).</summary>
-    Task SetClipboardTextAsync(string text);
+    /// <summary>Copies text to the system clipboard (diagnostic summary). Returns false when there is no clipboard to write to.</summary>
+    Task<bool> SetClipboardTextAsync(string text);
 }
 
 internal sealed class SystemShell : ISystemShell
@@ -32,10 +32,12 @@ internal sealed class SystemShell : ISystemShell
 
     public void Reveal(string file) => Process.Start(RevealCommand(file, OperatingSystem.IsMacOS()))?.Dispose();
 
-    public async Task SetClipboardTextAsync(string text)
+    public async Task<bool> SetClipboardTextAsync(string text)
     {
         var window = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        if (TopLevel.GetTopLevel(window)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text).ConfigureAwait(true);
+        if (TopLevel.GetTopLevel(window)?.Clipboard is not { } clipboard) return false;
+        await clipboard.SetTextAsync(text).ConfigureAwait(true);
+        return true;
     }
 
     internal static ProcessStartInfo FolderCommand(string path, bool mac)
