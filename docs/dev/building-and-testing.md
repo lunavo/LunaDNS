@@ -115,6 +115,6 @@ If you forgot `--no-build`: `sudo chown -R "$USER" ~/.dotnet src tests`.
 ## Code conventions
 
 - Warnings are errors; analyzers at `latest-recommended`. Fix the warning, do not suppress it without a reason in a comment.
-- Code comments, log messages and UI strings are in Vietnamese; keep new ones consistent with the file you are editing.
+- UI strings are in Vietnamese. New files: English comments. Code moved from an existing file keeps its comments. Log lines written on users' machines stay Vietnamese.
 - Logging uses `[LoggerMessage]` source-generated methods.
 - Anything that changes the system goes through `INetworkConfigurator` and the journal: plan, record, apply. Never change system state without a journal entry that can undo it.

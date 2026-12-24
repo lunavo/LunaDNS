@@ -80,7 +80,9 @@ On macOS the root-only work runs in a launchd daemon (`LunaDns.MacCli`). The app
 
 ### App
 
-`LunaDns.App` uses a small hand-written MVVM (`ViewModels/`). `Features/IFeatureController` hides the difference between in-process features (`LocalFeatureController`, Windows) and the daemon (`MacOS/DaemonFeatureController`). UI strings are in `Strings.resx` (Vietnamese only). `Updates/UpdateChecker` reads `GET /repos/lunavo/LunaDNS/releases`, skips drafts and only accepts download URLs under `https://github.com/lunavo/LunaDNS/releases/`.
+`LunaDns.App` uses a small hand-written MVVM (`ViewModels/`). `Features/IFeatureController` hides the difference between in-process features (`LocalFeatureController`, Windows) and the daemon (`MacOS/DaemonFeatureController`). UI strings are in `Strings.resx` (Vietnamese only). `MainViewModel` keeps the shared state; two child view models hold the rest: `DiagnosticsViewModel` (diagnostic report, copy summary, open the log folder) and `AdvancedSettingsViewModel` (split point, delay, DoH server, custom DoH, measurement).
+
+Updates: `Updates/UpdateChecker` downloads one signed file, `update-manifest.json` of the fixed release `update-index` (`https://github.com/lunavo/LunaDNS/releases/download/update-index/update-manifest.json`), and verifies it with `ReleaseManifestVerifier`. The signature decides; if the file cannot be read or verified the result is Failed, with no fallback and no call to the GitHub API. A newer verified version becomes an update offer that carries the verified manifest. `Updates/UpdateDownloader` then downloads the files that manifest names, from `https://github.com/lunavo/LunaDNS/releases/download/vX.Y.Z/`, and checks their hashes against it. See [Releasing](releasing.md#update-index).
 
 ## Design records
 

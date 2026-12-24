@@ -80,7 +80,9 @@ Trên macOS phần cần root chạy trong launchd daemon (`LunaDns.MacCli`). Ap
 
 ### App
 
-`LunaDns.App` dùng MVVM tự viết gọn (`ViewModels/`). `Features/IFeatureController` che khác biệt giữa tính năng chạy trong tiến trình (`LocalFeatureController`, Windows) và dịch vụ nền (`MacOS/DaemonFeatureController`). Chuỗi giao diện ở `Strings.resx` (chỉ tiếng Việt). `Updates/UpdateChecker` đọc `GET /repos/lunavo/LunaDNS/releases`, bỏ bản nháp và chỉ nhận URL tải nằm dưới `https://github.com/lunavo/LunaDNS/releases/`.
+`LunaDns.App` dùng MVVM tự viết gọn (`ViewModels/`). `Features/IFeatureController` che khác biệt giữa tính năng chạy trong tiến trình (`LocalFeatureController`, Windows) và dịch vụ nền (`MacOS/DaemonFeatureController`). Chuỗi giao diện ở `Strings.resx` (chỉ tiếng Việt). `MainViewModel` giữ trạng thái chung; hai view model con giữ phần còn lại: `DiagnosticsViewModel` (báo cáo chẩn đoán, chép tóm tắt, mở thư mục log) và `AdvancedSettingsViewModel` (điểm cắt, độ trễ, máy chủ DoH, Tự nhập, đo).
+
+Cập nhật: `Updates/UpdateChecker` tải một file đã ký, `update-manifest.json` của release cố định `update-index` (`https://github.com/lunavo/LunaDNS/releases/download/update-index/update-manifest.json`), rồi kiểm bằng `ReleaseManifestVerifier`. Chữ ký quyết định; không đọc hoặc không kiểm được thì kết quả là Failed, không có đường dự phòng và không gọi API GitHub. Bản mới đã kiểm thành một đề nghị cập nhật mang theo manifest đã kiểm. `Updates/UpdateDownloader` tải các file mà manifest đó nêu, từ `https://github.com/lunavo/LunaDNS/releases/download/vX.Y.Z/`, và đối chiếu hash với manifest. Xem [Phát hành](releasing.vi.md#chỉ-mục-cập-nhật).
 
 ## Hồ sơ thiết kế
 

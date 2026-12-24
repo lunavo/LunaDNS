@@ -7,7 +7,7 @@ Cảm ơn bạn. Báo lỗi từ người dùng cũng quý như đóng góp mã.
 ## Báo lỗi
 
 1. Xem [Xử lý sự cố](docs/guide/08-su-co.md) trước.
-2. Trong app bấm **Chẩn đoán**, hoặc chạy `LunaDNS.exe --report` trong PowerShell mở bằng Admin. App ghi `LunaDNS-report-<thời gian>.txt` ra Desktop, đã che thông tin cá nhân (tên người dùng, tên máy, IP nội bộ). Đọc lại trước khi gửi.
+2. Trong app bấm **Chẩn đoán**, hoặc chạy `LunaDNS.exe --report` trong PowerShell mở bằng Admin. App ghi `LunaDNS-report-<thời gian>.txt` vào thư mục `reports` (`%ProgramData%\LunaDNS\reports\` trên Windows, `~/Library/Application Support/LunaDNS/reports` trên macOS; giữ 10 bản mới nhất), đã che thông tin cá nhân (tên người dùng, tên máy, IP nội bộ). Đọc lại trước khi gửi.
 3. Mở [Issue](https://github.com/lunavo/LunaDNS/issues), ghi: hệ điều hành và phiên bản, phiên bản LunaDNS, file đã cài (Setup, portable, .dmg), bạn đã làm gì, mong đợi gì, thực tế ra sao, kèm báo cáo.
 
 Lỗi bảo mật thì báo riêng cho người duy trì, đừng mở Issue công khai.

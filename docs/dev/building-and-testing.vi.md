@@ -115,6 +115,6 @@ Lỡ quên `--no-build`: `sudo chown -R "$USER" ~/.dotnet src tests`.
 ## Quy ước mã
 
 - Cảnh báo là lỗi; analyzer ở mức `latest-recommended`. Sửa cảnh báo, đừng tắt nếu không ghi lý do trong comment.
-- Comment, log và chuỗi giao diện viết tiếng Việt; mã mới theo đúng kiểu của file đang sửa.
+- Chuỗi giao diện viết tiếng Việt. File mới: comment tiếng Anh. Mã dời từ file cũ giữ nguyên comment. Dòng log ghi trên máy người dùng vẫn tiếng Việt.
 - Log dùng phương thức sinh mã `[LoggerMessage]`.
 - Mọi thay đổi hệ thống đi qua `INetworkConfigurator` và journal: lập kế hoạch, ghi, áp dụng. Không bao giờ đổi trạng thái hệ thống mà không có mục journal hoàn tác được.
