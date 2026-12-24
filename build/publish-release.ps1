@@ -3,13 +3,29 @@ Publish draft release vX.Y.Z and point the update index at it. Run on the mainta
 and only after sign-release.ps1 has attached update-manifest.json to the draft.
   ./build/publish-release.ps1 -Version 0.17.0
 Needs the fixed release "update-index" to exist (one time: gh release create update-index --prerelease ...; see docs/dev/releasing.md).
+Before anything becomes public it shows what it will do and asks you to type the version. It refuses to point the index
+at a version older than the one the index names now; pass -AllowRollback for a deliberate rollback of a bad release.
 #>
 param(
     [Parameter(Mandatory)][string]$Version,
-    [string]$Repo = 'lunavo/LunaDNS'
+    [string]$Repo = 'lunavo/LunaDNS',
+    [switch]$AllowRollback
 )
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$Version' is not X.Y.Z." }
+$indexUrl = "https://github.com/$Repo/releases/download/update-index/update-manifest.json"
+
+# The version the public index names now, or $null when the index has no manifest yet. Read only to guard against a
+# rollback by mistake; the app verifies the signature, so nothing here is trusted beyond that comparison.
+function Get-IndexVersion([string]$file) {
+    $code = curl.exe -s -L -o $file -w '%{http_code}' $indexUrl
+    if ($code -eq '404') { return $null }
+    if ($code -ne '200') { throw "Could not read the current index (HTTP $code). Nothing was published." }
+    $envelope = Get-Content -Raw $file | ConvertFrom-Json
+    $payload = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.payload)) | ConvertFrom-Json
+    if ("$($payload.version)" -notmatch '^\d+\.\d+\.\d+$') { throw "The current index names no X.Y.Z version. Nothing was published." }
+    return [version]$payload.version
+}
 $signer = Join-Path $PSScriptRoot '../tools/DomainListSigner'
 $dir = Join-Path ([IO.Path]::GetTempPath()) ("lunadns-publish-$Version-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $dir | Out-Null
@@ -23,6 +39,23 @@ try {
     $manifest = Join-Path $dir 'update-manifest.json'
     dotnet run --project $signer -c Release -- verify-release $manifest --version $Version
     if ($LASTEXITCODE -ne 0) { throw "verify-release failed ($LASTEXITCODE). Nothing was published." }
+
+    # Guard: never roll every user's index back by mistake. The same version is allowed, to rerun after step 4 or 5 failed.
+    $current = Get-IndexVersion (Join-Path $dir 'index-before.json')
+    $target = [version]$Version
+    $rollback = $null -ne $current -and $current -gt $target
+    if ($rollback -and -not $AllowRollback) {
+        throw "The index names $current, newer than $Version. Nothing was published. For a deliberate rollback of a bad release, rerun with -AllowRollback."
+    }
+
+    # Confirm: everything below is public.
+    Write-Host ''
+    Write-Host "Repository:    $Repo"
+    Write-Host "Release:       v$Version (draft now; becomes public, Pre-release flag unchanged)"
+    Write-Host "Update index:  $(if ($null -eq $current) { 'no manifest yet' } else { $current }) -> $Version$(if ($rollback) { '   ROLLBACK: users not yet on a newer version are no longer offered it' })"
+    Write-Host 'Steps:         publish the draft, wait for the installer, upload the manifest to update-index, read it back.'
+    $answer = Read-Host "Type $Version to publish, anything else to stop"
+    if ($answer -cne $Version) { throw "Not confirmed. Nothing was published." }
 
     # 2. Publish. The Pre-release flag is left as it is.
     gh release edit "v$Version" -R $Repo --draft=false

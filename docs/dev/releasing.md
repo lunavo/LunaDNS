@@ -29,13 +29,13 @@ git push origin main vx.y.z
 
 The script does five things, and it stops at the first failure:
 
-1. Downloads `update-manifest.json` from the draft and verifies it for exactly this version (`verify-release`).
+1. Downloads `update-manifest.json` from the draft and verifies it for exactly this version (`verify-release`). Then it reads the version the public index names now, shows the repository, the release and the index change (for example `0.17.0 -> 0.17.1`), and asks you to type the version. Anything else stops it before anything is public. It refuses when the index already names a newer version, so that a typo cannot roll every user back; pass `-AllowRollback` only to withdraw a bad release on purpose (see [Withdrawing a release](#withdrawing-a-release)).
 2. Publishes the draft (`gh release edit --draft=false`). The Pre-release flag is left as it is.
 3. Waits until the Setup exe is really downloadable.
 4. Uploads the manifest to the `update-index` release, so the app sees the new version only after its files exist.
 5. Downloads the index back the way the app does and verifies it again.
 
-It is safe to run again after a failure in step 3 to 5. It needs the `update-index` release (see [Update index](#update-index)).
+It is safe to run again after a failure in step 3 to 5: the same version as the index is not a rollback. It needs the `update-index` release (see [Update index](#update-index)).
 
 To drop the prerelease flag and mark the release latest, after publishing:
 
@@ -76,14 +76,20 @@ Order for 0.17.0: create `update-index`, then run `publish-release.ps1` for 0.17
 
 ### Withdrawing a release
 
-Download the `update-manifest.json` of the last good version and put it back on the index:
+Put the `update-manifest.json` of the last good version back on the index. Either run the script for that version, which verifies it, asks to confirm and reads the index back:
+
+```powershell
+./build/publish-release.ps1 -Version A.B.C -AllowRollback
+```
+
+or do it by hand:
 
 ```powershell
 gh release download vA.B.C -R lunavo/LunaDNS --pattern update-manifest.json
 gh release upload update-index update-manifest.json -R lunavo/LunaDNS --clobber
 ```
 
-Machines on that good version then see "you have the latest". Machines that already moved to the bad version do not go back by themselves.
+Machines on that good version then see "you have the latest". An app that is already showing the update bar for the bad version hides it at its next check (at start, every 24 hours, or "Kiểm tra cập nhật") and can no longer download it. Machines that already moved to the bad version do not go back by themselves.
 
 ### Known limit
 

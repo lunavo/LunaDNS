@@ -27,7 +27,7 @@ git push origin main vx.y.z
 ./build/publish-release.ps1 -Version X.Y.Z
 ```
 
-Script làm năm việc và dừng ở lỗi đầu tiên: (1) tải `update-manifest.json` từ bản nháp và kiểm đúng phiên bản này; (2) phát hành bản nháp, giữ nguyên nhãn Pre-release; (3) chờ đến khi file Setup tải được thật; (4) đẩy manifest lên release `update-index`; (5) tải chỉ mục về như app và kiểm lại. Chạy lại được sau lỗi ở bước 3 đến 5. Cần có release `update-index` (xem mục "Chỉ mục cập nhật").
+Script làm năm việc và dừng ở lỗi đầu tiên: (1) tải `update-manifest.json` từ bản nháp và kiểm đúng phiên bản này; rồi đọc phiên bản chỉ mục công khai đang ghi, in ra repo, bản phát hành và thay đổi của chỉ mục (ví dụ `0.17.0 -> 0.17.1`), và bắt gõ đúng phiên bản; gõ khác thì dừng, chưa có gì công khai. Chỉ mục đang ghi bản mới hơn thì script từ chối, để gõ nhầm không kéo mọi người dùng về bản cũ; chỉ thêm `-AllowRollback` khi cố ý thu hồi bản lỗi (xem "Thu hồi một bản"); (2) phát hành bản nháp, giữ nguyên nhãn Pre-release; (3) chờ đến khi file Setup tải được thật; (4) đẩy manifest lên release `update-index`; (5) tải chỉ mục về như app và kiểm lại. Chạy lại được sau lỗi ở bước 3 đến 5: cùng phiên bản với chỉ mục không tính là lùi bản. Cần có release `update-index` (xem mục "Chỉ mục cập nhật").
 
 Sau khi phát hành, tuỳ chọn bỏ nhãn prerelease và đánh dấu bản mới nhất:
 
@@ -68,14 +68,20 @@ Thứ tự cho 0.17.0: tạo `update-index`, rồi chạy `publish-release.ps1` 
 
 ### Thu hồi một bản
 
-Tải `update-manifest.json` của bản tốt trước đó rồi đặt lại lên chỉ mục:
+Đặt lại `update-manifest.json` của bản tốt trước đó lên chỉ mục. Hoặc chạy script cho bản đó (kiểm manifest, hỏi xác nhận, đọc lại chỉ mục):
+
+```powershell
+./build/publish-release.ps1 -Version A.B.C -AllowRollback
+```
+
+hoặc làm tay:
 
 ```powershell
 gh release download vA.B.C -R lunavo/LunaDNS --pattern update-manifest.json
 gh release upload update-index update-manifest.json -R lunavo/LunaDNS --clobber
 ```
 
-Máy đang ở bản tốt đó sẽ thấy "đang dùng bản mới nhất". Máy đã lên bản lỗi không tự lùi.
+Máy đang ở bản tốt đó sẽ thấy "đang dùng bản mới nhất". App đang hiện dải báo bản lỗi sẽ ẩn dải ở lượt kiểm kế tiếp (lúc mở, mỗi 24 giờ, hoặc "Kiểm tra cập nhật") và không tải được bản đó nữa. Máy đã lên bản lỗi không tự lùi.
 
 ### Giới hạn đã biết
 
