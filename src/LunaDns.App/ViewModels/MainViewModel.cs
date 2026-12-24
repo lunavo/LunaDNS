@@ -1432,12 +1432,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     private async Task CheckUpdateAsync() =>
-        UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(FetchUpdateAsync, AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
+        UpdateBanner.Show(await _maintenance.CheckForUpdateAsync(ct => FetchUpdateAsync(_logger, ct), AppInfo.Version, CancellationToken.None).ConfigureAwait(true));
 
     /// <summary>D5: UpdateSchedule gọi lúc mở app rồi mỗi 24 giờ; CheckSilentlyAsync không ném. Bản đã "Bỏ qua" thì không hiện lại.</summary>
     private async Task CheckUpdateSilentlyAsync(CancellationToken cancellationToken)
     {
-        if (await Maintenance.CheckSilentlyAsync(FetchUpdateAsync, cancellationToken).ConfigureAwait(true) is { } update)
+        if (await Maintenance.CheckSilentlyAsync(ct => FetchUpdateAsync(_logger, ct), cancellationToken).ConfigureAwait(true) is { } update)
             UpdateBanner.Show(update, respectSkip: true);
     }
 
@@ -1457,8 +1457,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             .DownloadAsync(latest, onUi, cancellationToken), cancellationToken);
     }
 
-    private static Task<UpdateCheckResult> FetchUpdateAsync(CancellationToken cancellationToken) =>
-        new UpdateChecker(UpdateHttp, AppInfo.Repository, AppInfo.Version).CheckAsync(cancellationToken);
+    private static Task<UpdateCheckResult> FetchUpdateAsync(ILogger logger, CancellationToken cancellationToken) =>
+        new UpdateChecker(UpdateHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, logger).CheckAsync(cancellationToken);
 
     private async Task UninstallAppAsync()
     {

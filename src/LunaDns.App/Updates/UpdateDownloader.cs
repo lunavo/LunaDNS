@@ -30,7 +30,7 @@ internal sealed class UpdateDownloader(HttpClient http, string repository, Versi
             {
                 if (response.StatusCode == HttpStatusCode.NotFound) return new(DownloadOutcome.NoManifest);
                 if (!response.IsSuccessStatusCode || response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps) return new(DownloadOutcome.Network);
-                manifest = await ReadCappedAsync(response, ReleaseManifestVerifier.MaxBytes + 1, cancellationToken).ConfigureAwait(false);
+                manifest = await CappedContent.ReadAsync(response, ReleaseManifestVerifier.MaxBytes + 1, cancellationToken).ConfigureAwait(false);
             }
             var verification = ReleaseManifestVerifier.Verify(manifest, keys, latest, current);
             if (verification.Outcome != ReleaseManifestOutcome.Accepted) return new(DownloadOutcome.Invalid, Detail: verification.Outcome);
@@ -90,19 +90,5 @@ internal sealed class UpdateDownloader(HttpClient http, string repository, Versi
     {
         if (file is null) return;
         try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
-
-    private static async Task<byte[]> ReadCappedAsync(HttpResponseMessage response, int cap, CancellationToken cancellationToken)
-    {
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        var buffer = new byte[8192];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            memory.Write(buffer, 0, read);
-            if (memory.Length >= cap) break; // Verify trả TooLarge
-        }
-        return memory.ToArray();
     }
 }

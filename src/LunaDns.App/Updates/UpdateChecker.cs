@@ -1,4 +1,5 @@
-using System.Text.Json;
+using LunaDns.Core.Updates;
+using Microsoft.Extensions.Logging;
 
 namespace LunaDns.App.Updates;
 
@@ -9,54 +10,58 @@ internal enum UpdateStatus
     Failed,
 }
 
-internal sealed record UpdateCheckResult(UpdateStatus Status, Version? Latest, string? Url)
+/// <summary>Manifest: the verified manifest of <see cref="Latest"/>, only with NewerAvailable; the downloader uses it as is.</summary>
+internal sealed record UpdateCheckResult(UpdateStatus Status, Version? Latest, string? Url, ReleaseManifest? Manifest = null)
 {
     public static readonly UpdateCheckResult Failed = new(UpdateStatus.Failed, null, null);
 }
 
 /// <summary>
-/// Spec 4.10, KH7 K10: lấy tag vX.Y.Z lớn nhất không phải draft (kể cả prerelease) trong 20 Release mới nhất.
-/// Chỉ trả URL nằm dưới https://github.com/&lt;repo&gt;/releases/. Lỗi mạng hay dữ liệu lạ đều thành Failed, không ném.
-/// Không có release hợp lệ nào thì UpToDate, Latest/Url null.
+/// 0.17: the latest version comes from one signed file, the update-manifest.json asset of the fixed release "update-index",
+/// not from the GitHub API (rate limits, cache, drafts). The signature decides; anything else is Failed. There is no fallback.
 /// </summary>
-internal sealed class UpdateChecker(HttpClient http, string repository, Version current)
+internal sealed partial class UpdateChecker(HttpClient http, string repository, Version current,
+    IReadOnlyDictionary<string, string> keys, ILogger? logger = null)
 {
+    internal const string IndexTag = "update-index";
+    internal const string ManifestName = "update-manifest.json";
+
+    internal static string IndexUrl(string repository) => $"https://github.com/{repository}/releases/download/{IndexTag}/{ManifestName}";
+
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
-        GitHubRelease[] releases;
+        byte[] file;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/releases?per_page=20");
+            using var request = new HttpRequestMessage(HttpMethod.Get, IndexUrl(repository));
             request.Headers.UserAgent.ParseAdd($"LunaDNS/{Normalize(current)}");
-            request.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) return UpdateCheckResult.Failed;
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.GitHubReleaseArray, cancellationToken).ConfigureAwait(false) ?? [];
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return Fail($"HTTP {(int)response.StatusCode}");
+            if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps) return Fail("chuyển hướng ra ngoài https");
+            file = await CappedContent.ReadAsync(response, ReleaseManifestVerifier.MaxBytes + 1, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        catch (HttpRequestException ex)
         {
-            return UpdateCheckResult.Failed;
+            return Fail(ex.Message);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // Timeout của HttpClient; huỷ do người gọi thì để OperationCanceledException đi tiếp.
-            return UpdateCheckResult.Failed;
+            // HttpClient timeout; a caller's cancellation keeps propagating.
+            return Fail("hết giờ");
         }
 
-        var candidates = releases
-            .Where(r => !r.Draft)
-            .Select(r => (Version: ParseTag(r.TagName), Release: r))
-            .Where(x => x.Version is not null)
-            .ToList();
-        // Repo chưa có release hợp lệ: bản đang chạy coi là mới nhất. MaxBy trên bộ giá trị (struct) ném khi rỗng, nên kiểm trước.
-        if (candidates.Count == 0) return new UpdateCheckResult(UpdateStatus.UpToDate, null, null);
-        var latest = candidates.MaxBy(x => x.Version);
-        if (!latest.Release.HtmlUrl.StartsWith($"https://github.com/{repository}/releases/", StringComparison.Ordinal)) return UpdateCheckResult.Failed;
-
-        return latest.Version > Normalize(current)
-            ? new UpdateCheckResult(UpdateStatus.NewerAvailable, latest.Version, latest.Release.HtmlUrl)
-            : new UpdateCheckResult(UpdateStatus.UpToDate, latest.Version, latest.Release.HtmlUrl);
+        var verification = ReleaseManifestVerifier.VerifyLatest(file, keys, current);
+        switch (verification)
+        {
+            case { Outcome: ReleaseManifestOutcome.Accepted, Manifest: { } manifest }:
+                if (logger is not null) LogNewer(logger, manifest.Version);
+                return new(UpdateStatus.NewerAvailable, manifest.Version, ReleasePage(manifest.Version), manifest);
+            case { Outcome: ReleaseManifestOutcome.NotNewer, Seen: { } seen }:
+                if (logger is not null) LogUpToDate(logger, seen);
+                return new(UpdateStatus.UpToDate, seen, ReleasePage(seen));
+            default:
+                return Fail($"chỉ mục không hợp lệ ({verification.Outcome})");
+        }
     }
 
     /// <summary>Chỉ nhận đúng "vX.Y.Z".</summary>
@@ -65,4 +70,21 @@ internal sealed class UpdateChecker(HttpClient http, string repository, Version 
 
     /// <summary>Phiên bản 3 phần như tag: thiếu Build thì 0, bỏ Revision.</summary>
     internal static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0));
+
+    private string ReleasePage(Version version) => $"https://github.com/{repository}/releases/tag/v{version.ToString(3)}";
+
+    private UpdateCheckResult Fail(string reason)
+    {
+        if (logger is not null) LogFailed(logger, reason);
+        return UpdateCheckResult.Failed;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kiểm tra cập nhật: có bản mới {Version}.")]
+    private static partial void LogNewer(ILogger logger, Version version);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Kiểm tra cập nhật: đang dùng bản mới nhất (chỉ mục ghi {Version}).")]
+    private static partial void LogUpToDate(ILogger logger, Version version);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Kiểm tra cập nhật: không kiểm tra được ({Reason}).")]
+    private static partial void LogFailed(ILogger logger, string reason);
 }
