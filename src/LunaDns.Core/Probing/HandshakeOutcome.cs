@@ -13,6 +13,9 @@ public enum HandshakeFailure
     TlsReset,
     CertInvalid,
     Other,
+
+    /// <summary>No handshake was tried: DoH returned no address for the host.</summary>
+    NoAddress,
 }
 
 /// <summary>Kết quả một lần bắt tay thử: lý do lỗi (nếu có), họ địa chỉ đã dùng và thời gian đã tốn.</summary>

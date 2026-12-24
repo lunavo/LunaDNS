@@ -20,10 +20,11 @@ public static class TuningText
             $"{(candidate.Split.Mode == SplitMode.MidSni ? "MidSni" : "FirstByte")}{(candidate.Split.Records ? " + tách record" : string.Empty)} · {candidate.DelayMs} ms");
     }
 
-    /// <summary>"TlsTimeout 3000 ms v4".</summary>
+    /// <summary>"TlsTimeout 3000 ms v4", or "NoAddress" when nothing was tried.</summary>
     public static string Describe(HandshakeOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
+        if (outcome.Failure == HandshakeFailure.NoAddress) return nameof(HandshakeFailure.NoAddress);
         return string.Create(CultureInfo.InvariantCulture,
             $"{(outcome.Success ? "Ok" : outcome.Failure.ToString())} {(long)outcome.Elapsed.TotalMilliseconds} ms {(outcome.Family == AddressFamily.InterNetworkV6 ? "v6" : "v4")}");
     }

@@ -57,6 +57,10 @@ public sealed class DiagnosticSummaryTests
         Assert.Equal(expected, TuningText.Summary(doh, TuneCandidate.Default));
 
     [Fact]
+    public void Describe_prints_no_address_without_timing() =>
+        Assert.Equal("NoAddress", TuningText.Describe(new HandshakeOutcome(HandshakeFailure.NoAddress, AddressFamily.InterNetwork, TimeSpan.Zero)));
+
+    [Fact]
     public void Tuning_text_marks_record_splitting() =>
         Assert.Equal("FirstByte + tách record · 10 ms · Quad9",
             TuningText.Summary(DohProvider.Quad9, new TuneCandidate(new(LunaDns.Core.Tls.SplitMode.FirstByte, true), 10)));

@@ -207,6 +207,9 @@ public class NetworkTunerTests
         Assert.Equal(TuneOutcome.NothingWorked, result.Outcome);
         Assert.Equal(DHosts, result.FailingHosts);
         Assert.Empty(result.SkippedHosts);
+        var d = result.Attempts!.SelectMany(a => a.Hosts).Where(h => h.Host == "d.example").ToList();
+        Assert.NotEmpty(d);
+        Assert.All(d, h => Assert.Equal(HandshakeFailure.NoAddress, h.Outcome.Failure));
     }
 
     [Fact]

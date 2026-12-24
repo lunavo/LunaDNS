@@ -123,7 +123,7 @@ public sealed partial class NetworkTuner
     private async Task<HandshakeOutcome> PassesAsync(ITlsProbe tls, ProbeResult result, CancellationToken cancellationToken)
     {
         // Đạt nếu một trong tối đa 3 IP DoH bắt tay được (mỗi IP có hạn riêng); không đạt thì giữ lần thử cuối.
-        var last = new HandshakeOutcome(HandshakeFailure.Other, AddressFamily.InterNetwork, TimeSpan.Zero);
+        var last = new HandshakeOutcome(HandshakeFailure.NoAddress, AddressFamily.InterNetwork, TimeSpan.Zero);
         foreach (var address in result.DohAddresses.Take(Prober.MaxAddresses))
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
