@@ -23,11 +23,21 @@ git push origin main vx.y.z
 6. **Sign the update manifest.** Check the tag commit is the merged one, then run `./build/sign-release.ps1 -Version X.Y.Z` (needs the key `~/.lunadns/release-2026a.pem`). Without `update-manifest.json` the app only opens the Release page instead of updating itself.
 7. **Publish:**
 
-```bash
-gh release edit vx.y.z -R lunavo/LunaDNS --draft=false
+```powershell
+./build/publish-release.ps1 -Version X.Y.Z
 ```
 
-Optionally drop the prerelease flag and mark it latest:
+The script does five things, and it stops at the first failure:
+
+1. Downloads `update-manifest.json` from the draft and verifies it for exactly this version (`verify-release`).
+2. Publishes the draft (`gh release edit --draft=false`). The Pre-release flag is left as it is.
+3. Waits until the Setup exe is really downloadable.
+4. Uploads the manifest to the `update-index` release, so the app sees the new version only after its files exist.
+5. Downloads the index back the way the app does and verifies it again.
+
+It is safe to run again after a failure in step 3 to 5. It needs the `update-index` release (see [Update index](#update-index)).
+
+To drop the prerelease flag and mark the release latest, after publishing:
 
 ```bash
 gh release edit vx.y.z -R lunavo/LunaDNS --prerelease=false --latest
@@ -47,11 +57,37 @@ GitHub also adds `Source code (zip)` and `Source code (tar.gz)` to every release
 
 ## Things that bite
 
-- **Drafts are invisible.** Only maintainers see a draft. Users opening the Releases page see nothing, and the in-app update check ignores drafts. If someone reports "no release", check `gh release list -R lunavo/LunaDNS`.
+- **Drafts are invisible.** Only maintainers see a draft. Users opening the Releases page see nothing, and the app only sees a new version once the update index points at it (`publish-release.ps1` does that after publishing). If someone reports "no release", check `gh release list -R lunavo/LunaDNS`.
 - **Tag and `<Version>` must match**, and `docs/release-notes/vx.y.z.md` must exist, or the Windows job fails before building.
 - **A re-run needs a new tag** or deleting the old tag and draft first: `gh release create` fails if the release already exists.
-- The in-app checker compares against the highest version among non-draft releases, prerelease included.
+- From 0.17 the in-app checker compares its own version with the one in the signed index, not with the list of releases. Apps up to 0.16.1 still read the GitHub API and ignore the tag `update-index`.
 
+## Update index
+
+The fixed release `update-index` (Pre-release, not an installer) holds one asset, `update-manifest.json`. It is a verbatim copy of the signed manifest of the newest version. Apps from 0.17 read only this file, from `https://github.com/lunavo/LunaDNS/releases/download/update-index/update-manifest.json`. There is no API call and no fallback: when the file cannot be read or verified, the app says it could not check.
+
+Create it once, only when the maintainer decides:
+
+```powershell
+gh release create update-index -R lunavo/LunaDNS --prerelease --title "Update index" --notes "Signed pointer to the latest LunaDNS version, read by the app. Not an installer; download LunaDNS from the newest vX.Y.Z release."
+```
+
+Order for 0.17.0: create `update-index`, then run `publish-release.ps1` for 0.17.0. That run is the first time the index has content. Until then a 0.17.0 test build says it could not check.
+
+### Withdrawing a release
+
+Download the `update-manifest.json` of the last good version and put it back on the index:
+
+```powershell
+gh release download vA.B.C -R lunavo/LunaDNS --pattern update-manifest.json
+gh release upload update-index update-manifest.json -R lunavo/LunaDNS --clobber
+```
+
+Machines on that good version then see "you have the latest". Machines that already moved to the bad version do not go back by themselves.
+
+### Known limit
+
+Whoever keeps an old copy of the index (cache, CDN) can only make a machine miss the new version. They cannot force a fake or older version. The `issued` field is not used yet.
 ## Domain list (layer 2)
 
 Built-in domain groups get extra domains from a `domains.json` file signed with ECDSA P-256 and attached to the `domain-list` release. The app downloads it 30 seconds after launch and every 24 hours; the privileged side (the app running as Admin on Windows, the background service on macOS) verifies it before applying it. The source is `data/domain-list.json`; CI runs `verify-source` on it.
