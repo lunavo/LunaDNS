@@ -120,8 +120,8 @@ Design specs and implementation plans (Vietnamese): `docs/superpowers/`.
 - **Code signing:** Windows exe is not Authenticode-signed (Smart App Control on Windows 11 may block it outright); macOS builds are ad-hoc signed and not notarized.
 - **Auto-update:** only when you click **Cập nhật** (Update), never in the background. The portable build still opens the release page; on macOS you drag the new app into Applications yourself.
 - **PUBG mode:** not supported.
-- **Diagnostics report** is written to the Desktop for now.
-- **macOS:** the Advanced section is there (split point, delay, built-in DoH servers) but without the **Tự nhập** (Custom) DoH option. Not yet confirmed whether every Steam connection on macOS honours the system PAC (so the Verdict card does not claim more there). IPv6 is not tested by the Verdict card yet.
+- **Diagnostics report** is written to `%ProgramData%\LunaDNS\reports` (macOS: `~/Library/Application Support/LunaDNS/reports`); the 10 most recent are kept.
+- **macOS:** the Advanced section has the same options as Windows, including **Tự nhập** (Custom) DoH from 0.17 (needs the 0.17 background service). The `lunadns` command line cannot set a custom server yet. Not yet confirmed whether every Steam connection on macOS honours the system PAC (so the Verdict card does not claim more there). IPv6 is not tested by the Verdict card yet.
 - Sign-out/shutdown timing is not fully measured. If the app cannot restore in time, the cleanup task (Windows Setup) or daemon (macOS), the next launch, or `--cleanup` will.
 
 ## License

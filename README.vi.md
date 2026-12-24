@@ -120,8 +120,8 @@ Spec và kế hoạch thiết kế: `docs/superpowers/`.
 - **Ký số:** exe Windows chưa ký (Smart App Control trên Windows 11 có thể chặn hẳn); bản macOS ký ad-hoc, chưa notarize.
 - **Tự cập nhật:** chỉ khi bạn bấm **Cập nhật**, không bao giờ tự chạy ngầm. Bản portable vẫn mở trang Release; trên macOS bạn tự kéo app mới vào Applications.
 - **PUBG:** chưa hỗ trợ.
-- **Báo cáo chẩn đoán** hiện ghi ra Desktop.
-- **macOS:** mục Nâng cao đã có (điểm cắt, độ trễ, máy chủ DoH dựng sẵn) nhưng chưa có ô DoH **Tự nhập**. Chưa kiểm chứng mọi kết nối Steam trên macOS có theo PAC hệ thống (nên thẻ Kết luận không nói quá ở đó). Thẻ Kết luận chưa kiểm IPv6.
+- **Báo cáo chẩn đoán** ghi vào `%ProgramData%\LunaDNS\reports` (macOS: `~/Library/Application Support/LunaDNS/reports`), giữ 10 bản gần nhất.
+- **macOS:** mục Nâng cao có đủ như Windows, kể cả DoH **Tự nhập** từ 0.17 (cần dịch vụ nền 0.17). Dòng lệnh `lunadns` chưa đặt được máy Tự nhập. Chưa kiểm chứng mọi kết nối Steam trên macOS có theo PAC hệ thống (nên thẻ Kết luận không nói quá ở đó). Thẻ Kết luận chưa kiểm IPv6.
 - Đăng xuất/tắt máy: chưa đo xong thời gian hoàn tác. Không kịp thì tác vụ dọn dẹp (bản Setup) hoặc dịch vụ nền (macOS), lần mở app sau, hoặc `--cleanup` sẽ hoàn tác.
 
 ## Giấy phép

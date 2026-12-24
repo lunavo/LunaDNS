@@ -73,7 +73,7 @@ Cửa sổ có màn chính và trang **Cài đặt** như bản Windows (xem [M�
 - Nút **Tìm cấu hình hợp mạng** có trên macOS: dịch vụ nền tự kiểm, áp và lưu kết quả. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền** mới áp được.
 - Dòng **Tự cập nhật danh sách tên miền** (**Cài đặt → Cập nhật**) có trên macOS: dịch vụ nền tự xác minh chữ ký, áp và lưu (`DomainListUpdates` nằm trong `/Library/Application Support/LunaDNS/settings.json`). Dòng không hiện nghĩa là dịch vụ nền bản cũ: bấm **Cài lại dịch vụ nền**.
 - Trang **Cài đặt** có mục **Nâng cao** (kiểu cắt gói, độ trễ, máy chủ DoH dựng sẵn): thay đổi gửi cho dịch vụ nền và áp ngay, không cần tắt/bật lại. Dịch vụ nền bản cũ cần **Cài lại dịch vụ nền**.
-- Tự nhập có trên macOS từ 0.17: app phân giải IP rồi gửi cho dịch vụ nền lưu. Dịch vụ nền bản cũ thì app đề nghị Cài lại dịch vụ nền. Dòng lệnh lunadns chưa có tuỳ chọn này.
+- Tự nhập có trên macOS từ 0.17: app phân giải IP rồi gửi cho dịch vụ nền lưu. Vừa chọn Tự nhập mà chưa **Lưu** máy nào thì dịch vụ nền dùng Cloudflare (như trên Windows) đến khi bạn bấm **Lưu**. Dịch vụ nền bản cũ thì app đề nghị Cài lại dịch vụ nền. Dòng lệnh lunadns chưa có tuỳ chọn này.
 - Người đang ngồi trước máy (kể cả tài khoản không phải admin) chọn được máy DNS cho các tên miền đang định tuyến, như với danh sách tên miền.
 - Ô **Tự chạy khi đăng nhập** (**Cài đặt → Gỡ & dọn**) tạo LaunchAgent `~/Library/LaunchAgents/vn.lunavo.lunadns.app.plist`: có hiệu lực từ lần đăng nhập **sau**, và app phải nằm trong `/Applications` (chạy từ chỗ khác thì LaunchAgent trỏ sai đường dẫn). Bật/tắt không cần mật khẩu admin.
 - Menu thanh menu có dòng trạng thái, hai công tắc có dấu tích, **Mở LunaDNS**, **Kiểm tra cập nhật**, **Tắt hết & khôi phục**, **Thoát & khôi phục**.
