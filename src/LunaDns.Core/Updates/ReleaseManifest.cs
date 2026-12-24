@@ -9,7 +9,7 @@ public sealed record ReleaseManifest(Version Version, DateTimeOffset Issued, IRe
 
 public enum ReleaseManifestOutcome { Accepted, TooLarge, Malformed, UnknownKey, BadSignature, UnknownFormat, WrongProduct, VersionMismatch, NotNewer }
 
-public sealed record ReleaseManifestVerification(ReleaseManifestOutcome Outcome, ReleaseManifest? Manifest = null);
+public sealed record ReleaseManifestVerification(ReleaseManifestOutcome Outcome, ReleaseManifest? Manifest = null, Version? Seen = null);
 
 internal sealed record ReleaseManifestPayload(int Format, string? Product, string? Version, DateTimeOffset? Issued, Dictionary<string, ReleaseFilePayload?>? Files);
 

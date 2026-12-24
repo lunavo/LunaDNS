@@ -20,6 +20,19 @@ public static partial class ReleaseManifestVerifier
 
     public static ReleaseManifestVerification Verify(ReadOnlySpan<byte> file, IReadOnlyDictionary<string, string> keys, Version expected, Version current)
     {
+        ArgumentNullException.ThrowIfNull(expected);
+        return VerifyCore(file, keys, expected, current);
+    }
+
+    /// <summary>
+    /// For the update index: the file itself says which version is the latest. Every other check is the same as
+    /// <see cref="Verify"/>; a signed manifest for a version that is not newer is <see cref="ReleaseManifestOutcome.NotNewer"/>.
+    /// </summary>
+    public static ReleaseManifestVerification VerifyLatest(ReadOnlySpan<byte> file, IReadOnlyDictionary<string, string> keys, Version current) =>
+        VerifyCore(file, keys, expected: null, current);
+
+    private static ReleaseManifestVerification VerifyCore(ReadOnlySpan<byte> file, IReadOnlyDictionary<string, string> keys, Version? expected, Version current)
+    {
         var opened = SignedEnvelope.Open(file, keys, MaxBytes);
         switch (opened.Outcome)
         {
@@ -43,8 +56,8 @@ public static partial class ReleaseManifestVerifier
         if (body.Version is null || !VersionPattern().IsMatch(body.Version) || body.Issued is null || body.Files is null || body.Files.Count == 0)
             return new(ReleaseManifestOutcome.Malformed);
         var version = Version.Parse(body.Version);
-        if (version != Normalize(expected)) return new(ReleaseManifestOutcome.VersionMismatch);
-        if (version <= Normalize(current)) return new(ReleaseManifestOutcome.NotNewer);
+        if (expected is not null && version != Normalize(expected)) return new(ReleaseManifestOutcome.VersionMismatch);
+        if (version <= Normalize(current)) return new(ReleaseManifestOutcome.NotNewer, Seen: version);
         var files = new Dictionary<string, ReleaseFile>(StringComparer.Ordinal);
         foreach (var (name, entry) in body.Files)
         {
@@ -54,7 +67,7 @@ public static partial class ReleaseManifestVerifier
                 return new(ReleaseManifestOutcome.Malformed);
             files[name] = new ReleaseFile(sha, size);
         }
-        return new(ReleaseManifestOutcome.Accepted, new ReleaseManifest(version, body.Issued.Value, files));
+        return new(ReleaseManifestOutcome.Accepted, new ReleaseManifest(version, body.Issued.Value, files), version);
     }
 
     [GeneratedRegex(@"^\d{1,4}\.\d{1,4}\.\d{1,6}$")]

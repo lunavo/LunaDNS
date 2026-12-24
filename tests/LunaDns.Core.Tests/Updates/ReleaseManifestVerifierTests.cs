@@ -90,4 +90,43 @@ public sealed class ReleaseManifestVerifierTests
         Assert.Equal(256, key.KeySize);
         Assert.DoesNotContain(spki, LunaDns.Core.Domains.DomainListKeys.Production.Values);
     }
+
+    [Fact]
+    public void VerifyLatest_accepts_a_newer_version_without_being_told_which()
+    {
+        var result = ReleaseManifestVerifier.VerifyLatest(Good("0.17.3"), Keys, V14);
+        Assert.Equal(ReleaseManifestOutcome.Accepted, result.Outcome);
+        Assert.Equal(new Version(0, 17, 3), result.Manifest!.Version);
+        Assert.Equal(new Version(0, 17, 3), result.Seen);
+    }
+
+    [Theory]
+    [InlineData("0.14.1")]
+    [InlineData("0.14.0")]
+    public void VerifyLatest_reports_same_or_older_as_NotNewer_with_the_version_seen(string version)
+    {
+        var result = ReleaseManifestVerifier.VerifyLatest(Good(version), Keys, V14);
+        Assert.Equal(ReleaseManifestOutcome.NotNewer, result.Outcome);
+        Assert.Null(result.Manifest);
+        Assert.Equal(Version.Parse(version), result.Seen);
+    }
+
+    [Fact]
+    public void VerifyLatest_never_reports_VersionMismatch_and_keeps_every_other_check()
+    {
+        Assert.Equal(ReleaseManifestOutcome.TooLarge, ReleaseManifestVerifier.VerifyLatest(new byte[65537], Keys, V14).Outcome);
+        Assert.Equal(ReleaseManifestOutcome.UnknownKey,
+            ReleaseManifestVerifier.VerifyLatest(Good(), new Dictionary<string, string> { ["x"] = Keys["test"] }, V14).Outcome);
+        var tampered = Good();
+        tampered[^10] ^= 1;
+        Assert.NotEqual(ReleaseManifestOutcome.Accepted, ReleaseManifestVerifier.VerifyLatest(tampered, Keys, V14).Outcome);
+        Assert.Equal(ReleaseManifestOutcome.WrongProduct, ReleaseManifestVerifier.VerifyLatest(
+            ReleaseManifestSigning.SignRaw($$$$"""{"format":1,"product":"Other","version":"0.15.0","issued":"2026-12-20T10:00:00Z","files":{"a.exe":{"sha256":"{{{{Hash}}}}","size":1}}}""", Key, "test"), Keys, V14).Outcome);
+    }
+
+    [Fact]
+    public void Verify_with_expected_version_still_rejects_a_mismatch()
+    {
+        Assert.Equal(ReleaseManifestOutcome.VersionMismatch, ReleaseManifestVerifier.Verify(Good("0.16.0"), Keys, V15, V14).Outcome);
+    }
 }
