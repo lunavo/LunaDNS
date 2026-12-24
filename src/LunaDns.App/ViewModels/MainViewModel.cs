@@ -151,11 +151,13 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ResumeCommand = new AsyncCommand(ResumeMissingAsync, OnError);
         DismissResumeCommand = new AsyncCommand(DismissResumeAsync, OnError);
         ToggleAutoResumeCommand = new AsyncCommand(ToggleAutoResumeAsync, OnError);
-        MeasureDohCommand = new AsyncCommand(MeasureDohAsync, OnError, () => !_isSavingCustomDoh && !_isTuning);
+        Advanced = new AdvancedSettingsViewModel(() => _services.Settings, SaveSettings,
+            (timeout, token) => _services.MeasureDohAsync(timeout, token), (draft, token) => _services.ResolveCustomDohAsync(draft, token),
+            (text, tone) => ShowMessage(text, tone), () => _isTuning, () => TuneCommand?.RaiseCanExecuteChanged(), OnBusyEnded, OnError,
+            PlatformInfo.SupportsCustomDoh());
         // Không dò khi việc khác đang chạy: Đo/Lưu Tự nhập/thẻ/Kiểm tra có thể ghi settings giữa lúc áp cấu hình dò được.
-        TuneCommand = new AsyncCommand(TuneAsync, OnError, () => !_isTuning && !_isMeasuringDoh && !_isSavingCustomDoh && _busyCount == 0);
+        TuneCommand = new AsyncCommand(TuneAsync, OnError, () => !_isTuning && !Advanced.IsBusy && _busyCount == 0);
         StopTuneCommand = new AsyncCommand(StopTuneAsync, OnError, () => _isTuning && !_applyingTune);
-        SaveCustomDohCommand = new AsyncCommand(SaveCustomDohAsync, OnError, () => !_isMeasuringDoh);
         ForgetNetworkCommand = new AsyncCommand(ForgetNetworkAsync, OnError);
         DismissNetworkBlockedCommand = new AsyncCommand(DismissNetworkBlockedAsync, OnError);
         EnableNeededCommand = new AsyncCommand(EnableNeededAsync, OnError);
@@ -183,9 +185,6 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
                 RunProfiles(p => p.OnNetworkChangedAsync(s));
             });
         }
-        _customDohUrl = _services.Settings.CustomDoh?.Endpoint ?? string.Empty;
-        _customDohAddresses = string.Join(", ", _services.Settings.CustomDoh?.ManualAddresses ?? []);
-        RefreshCustomDohStatus();
         _domainListUpdater = new DomainListUpdater(DomainListHttp, DomainListUpdater.DefaultUrl(AppInfo.Repository), _services.Features,
             TimeProvider.System, _services.LoggerFactory.CreateLogger<DomainListUpdater>());
         DomainList = new DomainListRowViewModel(_services.GetDomainListAsync, _services.SetDomainListEnabledAsync, _domainListUpdater.CheckNowAsync,
@@ -515,39 +514,8 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         private set => SetProperty(ref _overall, value);
     }
 
-    // Mục Nâng cao: ghi settings.json ngay; tính năng đang chạy thì sau 800 ms yên lặng áp nóng (D1), tắt thì chỉ lưu.
-    public int SplitModeIndex
-    {
-        get => _services.Settings.SplitMode == SplitMode.MidSni ? 1 : 0;
-        set => SaveSettings(s => s with { SplitMode = value == 1 ? SplitMode.MidSni : SplitMode.FirstByte });
-    }
+    public AdvancedSettingsViewModel Advanced { get; }
 
-    public bool SplitRecords
-    {
-        get => _services.Settings.SplitRecords;
-        set => SaveSettings(s => s with { SplitRecords = value });
-    }
-
-    public decimal? SplitDelayMs
-    {
-        get => _services.Settings.SplitDelayMs;
-        set => SaveSettings(s => s with { SplitDelayMs = (int)Math.Clamp(value ?? 0, 0, AppSettings.MaxSplitDelayMs) });
-    }
-
-    /// <summary>Thứ tự mục trong combobox "Máy chủ DoH" (D2).</summary>
-    private static readonly DohProvider[] DohOrder = PlatformInfo.SupportsCustomDoh()
-        ? [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard, DohProvider.Custom]
-        : [DohProvider.Cloudflare, DohProvider.Google, DohProvider.Quad9, DohProvider.AdGuard];
-
-    private static readonly TimeSpan DohMeasureTimeout = TimeSpan.FromSeconds(30);
-
-    private IReadOnlyDictionary<DohProvider, DohLatency> _dohLatencies = new Dictionary<DohProvider, DohLatency>();
-    private IReadOnlyList<string> _dohItems = BuildDohItems(new Dictionary<DohProvider, DohLatency>());
-    private bool _isMeasuringDoh;
-    private bool _isSavingCustomDoh;
-    private string _customDohUrl = string.Empty;
-    private string _customDohAddresses = string.Empty;
-    private string _customDohStatus = string.Empty;
     private static readonly TimeSpan TuneTimeout = TimeSpan.FromSeconds(60);
 
     private Action? _cancelTune; // huỷ lượt dò đang chạy; như _cancelDoh, không giữ CTS
@@ -582,159 +550,6 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     }
 
     public bool HasTuneStatus => TuneStatus.Length > 0;
-
-    private Action? _cancelDoh; // huỷ lượt đo đang chạy; không giữ CTS để khỏi phải làm VM thành IDisposable
-
-    public IReadOnlyList<string> DohItems
-    {
-        get => _dohItems;
-        private set => SetProperty(ref _dohItems, value);
-    }
-
-    public int DohIndex
-    {
-        get => Array.IndexOf(DohOrder, _services.Settings.EffectiveDoh());
-        set
-        {
-            // ComboBox đặt -1 khi ItemsSource đổi: bỏ qua, không phải lựa chọn của người dùng.
-            if (value < 0 || value >= DohOrder.Length) return;
-            SaveSettings(s => s.WithDoh(DohOrder[value]));
-        }
-    }
-
-    public bool IsCustomDoh => _services.Settings.EffectiveDoh() == DohProvider.Custom;
-
-    public string CustomDohUrl
-    {
-        get => _customDohUrl;
-        set => SetProperty(ref _customDohUrl, value ?? string.Empty);
-    }
-
-    public string CustomDohAddresses
-    {
-        get => _customDohAddresses;
-        set => SetProperty(ref _customDohAddresses, value ?? string.Empty);
-    }
-
-    public string CustomDohStatus
-    {
-        get => _customDohStatus;
-        private set => SetProperty(ref _customDohStatus, value);
-    }
-
-    public string DohMeasureLabel => _isMeasuringDoh ? Strings.DohMeasuring : Strings.DohMeasureButton;
-
-    public AsyncCommand MeasureDohCommand { get; }
-
-    public AsyncCommand SaveCustomDohCommand { get; }
-
-    private static IReadOnlyList<string> BuildDohItems(IReadOnlyDictionary<DohProvider, DohLatency> latencies) =>
-        [.. DohOrder.Select(p => latencies.TryGetValue(p, out var l)
-            ? l.Median is { } median
-                ? Strings.Format(nameof(Strings.DohLatencyFormat), TuneText.DohName(p), (int)Math.Round(median.TotalMilliseconds))
-                : Strings.Format(nameof(Strings.DohLatencyFailedFormat), TuneText.DohName(p))
-            : TuneText.DohName(p))];
-
-    /// <summary>Dòng trạng thái khối Tự nhập: IP đang dùng, hoặc "đang dùng Cloudflare".</summary>
-    private void RefreshCustomDohStatus() =>
-        CustomDohStatus = CustomDohParser.ToServer(_services.Settings.CustomDoh) is { } server
-            ? Strings.Format(nameof(Strings.DohCustomUsingFormat), string.Join(", ", server.BootstrapAddresses))
-            : Strings.DohCustomNotSaved;
-
-    /// <summary>
-    /// Vừa chọn lại Tự nhập thì đọc lại dòng trạng thái (có thể cũ sau khi "Đo" chuyển máy chính đi).
-    /// Không đổi lúc đang "Lưu" hay khi vẫn ở Tự nhập, để không đè thông báo lỗi vừa hiện.
-    /// </summary>
-    internal static bool ShouldRefreshCustomDohStatus(AppSettings before, AppSettings after, bool savingCustomDoh) =>
-        !savingCustomDoh && before.EffectiveDoh() != DohProvider.Custom && after.EffectiveDoh() == DohProvider.Custom;
-
-    private async Task MeasureDohAsync()
-    {
-        _isMeasuringDoh = true;
-        SaveCustomDohCommand.RaiseCanExecuteChanged();
-        TuneCommand.RaiseCanExecuteChanged();
-        OnPropertyChanged(nameof(DohMeasureLabel));
-        // CTS chỉ để Stop() huỷ; hết giờ do meter tự lo, giữ kết quả từng phần.
-        using var cts = new CancellationTokenSource();
-        _cancelDoh = cts.Cancel;
-        try
-        {
-            var token = cts.Token;
-            var measurement = await Task.Run(() => _services.MeasureDohAsync(DohMeasureTimeout, token));
-            var results = measurement.Results;
-            // Ghi settings chỉ ở luồng UI; bỏ qua nếu URL Tự nhập đã đổi trong lúc đo.
-            if (measurement.Resolved is { } resolvedCustom)
-                SaveSettings(s => s.CustomDoh?.Endpoint == resolvedCustom.Endpoint ? s with { CustomDoh = resolvedCustom } : s);
-            _dohLatencies = results.ToDictionary(r => r.Provider);
-            DohItems = BuildDohItems(_dohLatencies);
-            if (results.FirstOrDefault(r => r.Median is not null) is { Median: { } median } best)
-            {
-                SaveSettings(s => s.WithDoh(best.Provider));
-                ShowMessage(Strings.Format(nameof(Strings.DohMeasureChosenFormat), TuneText.DohName(best.Provider), (int)Math.Round(median.TotalMilliseconds)), Tone.Good);
-            }
-            else
-            {
-                OnPropertyChanged(nameof(DohIndex)); // ItemsSource vừa đổi: combobox cần đọc lại lựa chọn cũ
-                ShowMessage(Strings.DohMeasureAllFailed, Tone.Error);
-            }
-            if (IsCustomDoh) RefreshCustomDohStatus();
-        }
-        catch (OperationCanceledException)
-        {
-            ShowMessage(Strings.DohMeasureAllFailed, Tone.Error);
-        }
-        finally
-        {
-            _cancelDoh = null;
-            _isMeasuringDoh = false;
-            SaveCustomDohCommand.RaiseCanExecuteChanged();
-            TuneCommand.RaiseCanExecuteChanged();
-            OnPropertyChanged(nameof(DohMeasureLabel));
-            OnBusyEnded();
-        }
-    }
-
-    private async Task SaveCustomDohAsync()
-    {
-        if (!CustomDohParser.TryParseEndpoint(CustomDohUrl, out _))
-        {
-            CustomDohStatus = Strings.DohCustomInvalidUrl;
-            return;
-        }
-        if (!CustomDohParser.TryParseAddresses(CustomDohAddresses, out var manual))
-        {
-            CustomDohStatus = Strings.DohCustomInvalidAddresses;
-            return;
-        }
-        var endpoint = CustomDohUrl.Trim();
-        var old = _services.Settings.CustomDoh;
-        var draft = CustomDohBootstrap.Draft(old, endpoint, [.. manual.Select(a => a.ToString())]);
-        CustomDohStatus = Strings.DohCustomResolving;
-        _isSavingCustomDoh = true;
-        MeasureDohCommand.RaiseCanExecuteChanged();
-        TuneCommand.RaiseCanExecuteChanged();
-        using var timeout = new CancellationTokenSource(DohMeasureTimeout);
-        try
-        {
-            var resolved = await Task.Run(() => _services.ResolveCustomDohAsync(draft, timeout.Token));
-            SaveSettings(s => s with { CustomDoh = resolved });
-            RefreshCustomDohStatus();
-        }
-        catch (Exception ex) when (ex is DohException or OperationCanceledException)
-        {
-            // URL mới không có IP thì không ghi: máy Tự nhập cũ vẫn dùng tiếp.
-            if (CustomDohBootstrap.AfterFailedResolve(old, draft) is { } keep)
-                SaveSettings(s => s with { CustomDoh = keep });
-            CustomDohStatus = Strings.DohCustomResolveFailed;
-        }
-        finally
-        {
-            _isSavingCustomDoh = false;
-            MeasureDohCommand.RaiseCanExecuteChanged();
-            TuneCommand.RaiseCanExecuteChanged();
-            OnBusyEnded();
-        }
-    }
 
     private bool HasAttention => _messageTone == Tone.Error || Features.Any(f => f.HasError);
 
@@ -939,14 +754,14 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
 
     FeatureStatus INetworkProfileHost.Status => _services.Features.Status;
 
-    bool INetworkProfileHost.IsBusy => _busyCount > 0 || _isTuning || _isMeasuringDoh || _isSavingCustomDoh || _applyingDomains;
+    bool INetworkProfileHost.IsBusy => _busyCount > 0 || _isTuning || Advanced.IsBusy || _applyingDomains;
 
     Task<TuningState?> INetworkProfileHost.GetTuningAsync() => Task.Run(_services.Features.GetTuningAsync);
 
     async Task<TuningApplyResult> INetworkProfileHost.ApplyTuningAsync(DohProvider doh, TuneCandidate candidate)
     {
         var result = await Task.Run(() => _services.ApplyTuningAsync(doh, candidate));
-        NotifyTuningSettingsChanged();
+        Advanced.NotifySettingsChanged();
         if (result.Message == Strings.DaemonNeedsUpdate) SetDaemonNeedsUpdate(true);
         if (result.Success) RequestRoute(); // coordinator vừa áp hồ sơ của mạng này
         return result;
@@ -1092,7 +907,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (_disposed) return;
         _timer.Stop();
         _lifetime.Cancel();
-        _cancelDoh?.Invoke();
+        Advanced.Stop();
         _cancelTune?.Invoke();
         _route.Cancel();
         _tuningCoalescer.Dispose();
@@ -1116,7 +931,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         StopTuneCommand.RaiseCanExecuteChanged();
         CheckCommand.RaiseCanExecuteChanged();
         ApplyRecommendedCommand.RaiseCanExecuteChanged();
-        MeasureDohCommand.RaiseCanExecuteChanged();
+        Advanced.RaiseCommands();
     }
 
     private Task StopTuneAsync()
@@ -1196,7 +1011,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (!unchanged)
         {
             var applied = await Task.Run(() => _services.ApplyTuningAsync(doh, candidate));
-            NotifyTuningSettingsChanged();
+            Advanced.NotifySettingsChanged();
             if (!applied.Success)
             {
                 TuneStatus = Strings.Format(nameof(Strings.TuneFoundNotAppliedFormat), TuneText.Chosen(doh, candidate),
@@ -1460,14 +1275,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             domains: _services.Settings.Domains, tune: _services.LastTune, logger: _logger));
     }
 
-    /// <summary>Cấu hình đang lưu, một dòng phụ ở header mục Nâng cao khi thu gọn ("FirstByte · 0 ms · Cloudflare").</summary>
-    public string AdvancedSummary => TuningText.Summary(_services.Settings.EffectiveDoh(), _services.Settings.CurrentCandidate());
-
     private DiagnosticSummaryInput BuildSummaryInput()
     {
         var status = _services.Features.Status;
         return new DiagnosticSummaryInput(
-            AppInfo.Version.ToString(), PlatformInfo.CreateDiagnostics(_services).OsVersion(), AdvancedSummary,
+            AppInfo.Version.ToString(), PlatformInfo.CreateDiagnostics(_services).OsVersion(), Advanced.AdvancedSummary,
             status.DnsRouting, status.SniProxy, _services.LastProbe, _services.LastTune);
     }
 
@@ -1700,7 +1512,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
                 _tuningCoalescer.Request();
                 _profiles?.OnManualTuningChanged(after.EffectiveDoh(), after.CurrentCandidate());
             }
-            if (ShouldRefreshCustomDohStatus(before, after, _isSavingCustomDoh)) RefreshCustomDohStatus();
+            Advanced.OnSettingsSaved(before, after);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1708,7 +1520,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             LogSettingsSaveFailed(_logger, ex);
             ShowMessage(Strings.UnexpectedError, Tone.Error);
         }
-        NotifyTuningSettingsChanged();
+        Advanced.NotifySettingsChanged();
     }
 
     /// <summary>Phần settings ảnh hưởng dịch vụ đang chạy: điểm cắt, độ trễ và máy DoH (kể cả Tự nhập).</summary>
@@ -1733,20 +1545,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         var result = await Task.Run(_services.ApplySavedTuningAsync, cancellationToken).ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
-            NotifyTuningSettingsChanged();
+            Advanced.NotifySettingsChanged();
             if (!result.Success) ShowMessage(result.Message ?? Strings.UnexpectedError, Tone.Error);
             else RequestRoute(); // cách cắt gói/DoH mới: kiểm lại đường đi qua LunaDNS
         });
-    }
-
-    private void NotifyTuningSettingsChanged()
-    {
-        OnPropertyChanged(nameof(SplitModeIndex));
-        OnPropertyChanged(nameof(SplitRecords));
-        OnPropertyChanged(nameof(SplitDelayMs));
-        OnPropertyChanged(nameof(AdvancedSummary));
-        OnPropertyChanged(nameof(DohIndex));
-        OnPropertyChanged(nameof(IsCustomDoh));
     }
 
     private void OnFeatureStopped(object? sender, FeatureStoppedEventArgs e) =>

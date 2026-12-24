@@ -13,25 +13,25 @@ public sealed class CustomDohStatusRefreshTests
     public void Switching_to_custom_refreshes_the_status()
     {
         // "Đo" vừa chuyển máy chính sang Cloudflare, người dùng chọn lại Tự nhập: dòng trạng thái phải đọc lại.
-        Assert.True(MainViewModel.ShouldRefreshCustomDohStatus(Cloudflare, Custom, savingCustomDoh: false));
+        Assert.True(AdvancedSettingsViewModel.ShouldRefreshCustomDohStatus(Cloudflare, Custom, savingCustomDoh: false));
     }
 
     [Fact]
     public void Staying_on_custom_keeps_the_status()
     {
         // "Lưu" ghi settings khi vẫn ở Tự nhập: không đè thông báo lỗi vừa hiện.
-        Assert.False(MainViewModel.ShouldRefreshCustomDohStatus(Custom, Custom, savingCustomDoh: false));
+        Assert.False(AdvancedSettingsViewModel.ShouldRefreshCustomDohStatus(Custom, Custom, savingCustomDoh: false));
     }
 
     [Fact]
     public void Switching_to_custom_while_saving_keeps_the_status()
     {
-        Assert.False(MainViewModel.ShouldRefreshCustomDohStatus(Cloudflare, Custom, savingCustomDoh: true));
+        Assert.False(AdvancedSettingsViewModel.ShouldRefreshCustomDohStatus(Cloudflare, Custom, savingCustomDoh: true));
     }
 
     [Fact]
     public void Leaving_custom_does_not_refresh()
     {
-        Assert.False(MainViewModel.ShouldRefreshCustomDohStatus(Custom, Cloudflare, savingCustomDoh: false));
+        Assert.False(AdvancedSettingsViewModel.ShouldRefreshCustomDohStatus(Custom, Cloudflare, savingCustomDoh: false));
     }
 }
