@@ -7,7 +7,7 @@ Thanks for helping. Bug reports from users matter as much as code.
 ## Reporting a problem
 
 1. Check [Troubleshooting](docs/guide/en/08-troubleshooting.md) first.
-2. In the app click **Chẩn đoán** (Diagnostics), or run `LunaDNS.exe --report` from an elevated shell. It writes `LunaDNS-report-<time>.txt` to your Desktop with personal info (user name, machine name, private IPs) redacted. Read it before sharing.
+2. In the app click **Chẩn đoán** (Diagnostics), or run `LunaDNS.exe --report` from an elevated shell. It writes `LunaDNS-report-<time>.txt` to the `reports` folder (`%ProgramData%\LunaDNS\reports\` on Windows, `~/Library/Application Support/LunaDNS/reports` on macOS; the 10 newest are kept) with personal info (user name, machine name, private IPs) redacted. Read it before sharing.
 3. Open an [issue](https://github.com/lunavo/LunaDNS/issues) with: your OS and version, LunaDNS version, which file you installed (Setup, portable, .dmg), what you did, what you expected, what happened, and the report.
 
 Please report security problems privately to the maintainer instead of opening a public issue.

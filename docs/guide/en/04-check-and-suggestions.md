@@ -4,7 +4,7 @@
 
 ## Check (Kiểm tra)
 
-The **Kiểm tra** (Check) zone is at the top of the window (below any banner). Its first item is the **Kết luận** (Verdict) card: one sentence about Steam and one main button. It replaces the status pill that used to sit at the top of the window; the tray icon still follows the number of switches on, as before. The **…** (*Thêm thao tác*, More actions) button on the card holds **Kiểm tra lại** (Check again), **Áp dụng đề xuất** (Apply suggestions), **Tìm cấu hình hợp mạng** (Find a configuration that works), **Chẩn đoán** (Diagnose; writes a report to the Desktop, see [Command line](06-command-line.md#report)) and **Mở thư mục log** (Open log folder). The [Advanced](05-advanced.md) section is on the **Cài đặt** (Settings) page (gear in the header).
+The **Kiểm tra** (Check) zone is at the top of the window (below any banner). Its first item is the **Kết luận** (Verdict) card: one sentence about Steam and one main button. It replaces the status pill that used to sit at the top of the window; the tray icon still follows the number of switches on, as before. The **…** (*Thêm thao tác*, More actions) button on the card holds **Kiểm tra lại** (Check again), **Áp dụng đề xuất** (Apply suggestions), **Tìm cấu hình hợp mạng** (Find a configuration that works), **Chẩn đoán** (Diagnose; writes a report to the `reports` folder, see [Command line](06-command-line.md#report)) and **Mở thư mục log** (Open log folder). The [Advanced](05-advanced.md) section is on the **Cài đặt** (Settings) page (gear in the header).
 
 The **Kiểm tra** button (it also runs by itself when the app opens) tries sample hosts over the **original** network path, not through LunaDNS:
 

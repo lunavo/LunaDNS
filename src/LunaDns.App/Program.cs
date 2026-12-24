@@ -66,7 +66,7 @@ internal static partial class Program
         }
         try
         {
-            ReportWriter.Write(paths, probe, diagnostics(), domains: settings.Domains);
+            ReportWriter.Write(paths, probe, diagnostics(), domains: settings.Domains, logger: logger);
             LogReportWritten(logger);
             return 0;
         }
@@ -81,7 +81,7 @@ internal static partial class Program
     private static partial void LogReportProbeTimedOut(ILogger logger);
 
     // Không log đường dẫn: nó chứa tên user, mà log lại được đưa vào báo cáo sau này.
-    [LoggerMessage(Level = LogLevel.Information, Message = "--report: đã ghi báo cáo ra Desktop.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "--report: đã ghi báo cáo vào thư mục reports.")]
     private static partial void LogReportWritten(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "--report: không ghi được báo cáo.")]

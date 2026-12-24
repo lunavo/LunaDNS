@@ -24,6 +24,53 @@ public sealed class ReportWriterTests : IDisposable
     public void Dispose() => _app.Dispose();
 
     [Fact]
+    public void Keeps_only_the_ten_newest_reports()
+    {
+        for (var i = 0; i < 12; i++) ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time.AddSeconds(i));
+
+        var names = Directory.GetFiles(_app.Paths.ReportDirectory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(ReportWriter.KeepReports, names.Length);
+        Assert.Equal("LunaDNS-report-20261113-080912.txt", names[0]);   // 080910 and 080911 were pruned
+        Assert.Equal("LunaDNS-report-20261113-080921.txt", names[^1]);
+    }
+
+    [Fact]
+    public void Prune_leaves_files_it_did_not_create()
+    {
+        Directory.CreateDirectory(_app.Paths.ReportDirectory);
+        var foreign = Path.Combine(_app.Paths.ReportDirectory, "notes.txt");
+        var lookalike = Path.Combine(_app.Paths.ReportDirectory, "LunaDNS-report-old.log");
+        File.WriteAllText(foreign, "mine");
+        File.WriteAllText(lookalike, "mine");
+
+        for (var i = 0; i < 12; i++) ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time.AddSeconds(i));
+
+        Assert.True(File.Exists(foreign));
+        Assert.True(File.Exists(lookalike));
+    }
+
+    [Fact]
+    public void A_report_that_cannot_be_pruned_does_not_fail_the_write()
+    {
+        for (var i = 0; i < 10; i++) ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time.AddSeconds(i));
+        var oldest = Path.Combine(_app.Paths.ReportDirectory, "LunaDNS-report-20261113-080910.txt");
+        using (new FileStream(oldest, FileMode.Open, FileAccess.Read, FileShare.None)) // Windows: delete throws IOException
+        {
+            var path = ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time.AddSeconds(10));
+            Assert.True(File.Exists(path));
+        }
+        Assert.True(File.Exists(oldest));
+    }
+
+    [Fact]
+    public void DeleteAll_removes_the_reports_folder()
+    {
+        ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time);
+        ReportWriter.DeleteAll(_app.Paths);
+        Assert.False(Directory.Exists(_app.Paths.ReportDirectory));
+    }
+
+    [Fact]
     public void Writes_named_utf8_bom_file_to_report_directory()
     {
         var path = ReportWriter.Write(_app.Paths, probe: null, _diagnostics, Time);

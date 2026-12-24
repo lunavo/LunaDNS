@@ -1466,7 +1466,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
             var path = await Task.Run(() => ReportWriter.Write(_services.Paths, _services.LastProbe, PlatformInfo.CreateDiagnostics(_services),
                 domainList: domainList, serviceLog: serviceLog,
                 settings: DiagnosticSettings.From(_services.Settings, _services.Features.Status, _profiles?.Network is null ? null : _profiles.HasProfile, _profiles?.Network?.Id.Weak),
-                domains: _services.Settings.Domains, tune: _services.LastTune));
+                domains: _services.Settings.Domains, tune: _services.LastTune, logger: _logger));
             // Daemon cũ trả "Lệnh lạ:" cho get-log: ServiceOutdated bật, lần poll sau hiện nút Cài lại dịch vụ nền.
             ShowMessage(Strings.Format(nameof(Strings.ReportSavedFormat), path), Tone.Info, reveal: path);
         }
@@ -1660,6 +1660,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         if (!done) return;
         // macOS: dịch vụ nền đã gỡ và tự hoàn tác; thoát không hỏi lại nó. Windows: thoát vẫn hoàn tác như thường.
         if (service is not null) _services.MarkServiceRemoved();
+        if (service is not null) ReportWriter.DeleteAll(_services.Paths);
         await _quit().ConfigureAwait(true);
     }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using LunaDns.Core.Diagnostics;
 using LunaDns.Core.Domains;
 using LunaDns.Core.Features;
@@ -20,7 +21,7 @@ internal static partial class ReportWriter
 {
     public static string Write(AppPaths paths, IReadOnlyList<ProbeResult>? probe, IPlatformDiagnostics diagnostics, DateTimeOffset? time = null,
         DomainListState? domainList = null, IReadOnlyList<string>? serviceLog = null, DiagnosticSettings? settings = null,
-        DomainSelection? domains = null, TuneResult? tune = null)
+        DomainSelection? domains = null, TuneResult? tune = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(diagnostics);
@@ -46,8 +47,44 @@ internal static partial class ReportWriter
         Directory.CreateDirectory(paths.ReportDirectory);
         var path = Path.Combine(paths.ReportDirectory, string.Create(CultureInfo.InvariantCulture, $"LunaDNS-report-{now:yyyyMMdd-HHmmss}.txt"));
         File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Prune(paths.ReportDirectory, logger);
         return path;
     }
+
+    internal const int KeepReports = 10;
+
+    /// <summary>Xoá báo cáo cũ, chỉ file LunaDNS-report-*.txt; tên file có ngày giờ nên xếp theo tên là xếp theo thời gian.</summary>
+    private static void Prune(string directory, ILogger? logger)
+    {
+        try
+        {
+            var old = Directory.EnumerateFiles(directory, "LunaDNS-report-*.txt")
+                .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
+                .Skip(KeepReports)
+                .ToList();
+            foreach (var file in old) File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (logger is not null) LogPruneFailed(logger, ex);
+        }
+    }
+
+    /// <summary>Gỡ khỏi máy trên macOS: thư mục của user không thuộc lunadns uninstall. Lỗi thì bỏ qua.</summary>
+    internal static void DeleteAll(AppPaths paths)
+    {
+        try
+        {
+            if (Directory.Exists(paths.ReportDirectory)) Directory.Delete(paths.ReportDirectory, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // best effort: the app is quitting
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Không dọn được báo cáo cũ.")]
+    private static partial void LogPruneFailed(ILogger logger, Exception ex);
 
     /// <summary>Tên miền đang định tuyến: nhóm đang bật (lớp 1 cộng lớp 2 đang có) và tên miền tự thêm đang bật.</summary>
     private static IReadOnlyList<string> RoutedDomains(DomainSelection? domains, DomainListState? domainList) =>

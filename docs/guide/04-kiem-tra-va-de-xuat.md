@@ -4,7 +4,7 @@
 
 ## Kiểm tra
 
-Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầu khu là thẻ **Kết luận**: một câu về Steam và một nút chính. Thẻ này thay cho viên trạng thái ở đầu cửa sổ; biểu tượng khay vẫn theo số công tắc đang bật như trước. Nút **…** (*Thêm thao tác*) ở góc thẻ có: **Kiểm tra lại**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán** (ghi báo cáo ra Desktop, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)) và **Mở thư mục log**. Mục [Nâng cao](05-nang-cao.md) nằm ở trang **Cài đặt** (bánh răng ở đầu cửa sổ).
+Khu **Kiểm tra** nằm trên cùng cửa sổ (dưới các dải báo). Đầu khu là thẻ **Kết luận**: một câu về Steam và một nút chính. Thẻ này thay cho viên trạng thái ở đầu cửa sổ; biểu tượng khay vẫn theo số công tắc đang bật như trước. Nút **…** (*Thêm thao tác*) ở góc thẻ có: **Kiểm tra lại**, **Áp dụng đề xuất**, **Tìm cấu hình hợp mạng**, **Chẩn đoán** (ghi báo cáo vào thư mục `reports`, xem [Dòng lệnh](06-dong-lenh.md#báo-cáo)) và **Mở thư mục log**. Mục [Nâng cao](05-nang-cao.md) nằm ở trang **Cài đặt** (bánh răng ở đầu cửa sổ).
 
 Nút **Kiểm tra** (cũng tự chạy khi mở app) thử các host mẫu bằng đường mạng **gốc**, không qua LunaDNS:
 
