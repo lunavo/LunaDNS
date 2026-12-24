@@ -544,16 +544,48 @@ public sealed class NetworkProfileCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public async Task EnableNeeded_WithoutProfile_OnlyTurnsOnSwitches()
+    public async Task EnableNeeded_WithoutProfile_TurnsOnSwitchesThenSavesProfileWhenRecheckPasses()
     {
         _host.Status = Off;
         await _coordinator.OnNetworkChangedAsync(Phone);
         await _coordinator.OnCheckCompletedAsync([new ProbeResult(ProbeTargets.Steam[0], ProbeVerdict.DnsPoisoned, [], [], false)]);
+        var probesBefore = _host.ProbeCalls.Count;
+        _host.NextProbe = All(ProbeVerdict.Ok);
 
         await _coordinator.EnableNeededAsync();
 
         Assert.Empty(_host.Applied);
         Assert.Equal(ProbeRemedies.DnsRouting, Assert.Single(_host.Enabled));
+        Assert.Equal(probesBefore + 1, _host.ProbeCalls.Count);
+        Assert.NotNull(_store.Find(Phone.Id.Value));
+    }
+
+    [Fact]
+    public async Task EnableNeeded_WithoutProfile_DoesNotSaveWhenRecheckStillFails()
+    {
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await _coordinator.OnCheckCompletedAsync([new ProbeResult(ProbeTargets.Steam[0], ProbeVerdict.DnsPoisoned, [], [], false)]);
+        _host.NextProbe = All(ProbeVerdict.Unreachable);
+
+        await _coordinator.EnableNeededAsync();
+
+        Assert.Null(_store.Find(Phone.Id.Value));
+    }
+
+    [Fact]
+    public async Task EnableNeeded_KeepsSwitchesOnAndStaysQuietWhenRecheckThrows()
+    {
+        _host.Status = Off;
+        await _coordinator.OnNetworkChangedAsync(Phone);
+        await _coordinator.OnCheckCompletedAsync([new ProbeResult(ProbeTargets.Steam[0], ProbeVerdict.DnsPoisoned, [], [], false)]);
+        _host.ProbeException = new InvalidOperationException("probe broke");
+
+        await _coordinator.EnableNeededAsync();
+
+        Assert.Equal(ProbeRemedies.DnsRouting, Assert.Single(_host.Enabled));
+        Assert.Empty(_host.Errors);
+        Assert.Null(_store.Find(Phone.Id.Value));
     }
 
     [Fact]

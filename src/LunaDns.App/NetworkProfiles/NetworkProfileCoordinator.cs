@@ -321,6 +321,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
         HandshakeFailure.ConnectReset or HandshakeFailure.TlsReset => Strings.HandshakeReset,
         HandshakeFailure.TlsTimeout => Strings.HandshakeTlsTimeout,
         HandshakeFailure.CertInvalid => Strings.HandshakeCertInvalid,
+        HandshakeFailure.NoAddress => Strings.HandshakeNoAddress,
         _ => Strings.HandshakeOther,
     };
 
@@ -347,7 +348,7 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
 
     /// <summary>
     /// Nút "Bật" của banner "Mạng này cần …": mạng có hồ sơ thì áp tổ hợp của hồ sơ, rồi bật đúng các công tắc còn thiếu.
-    /// Không tự bật khi người dùng chưa bấm.
+    /// Không tự bật khi người dùng chưa bấm. Once they are on, one silent check records the result (saves the profile when it passes).
     /// </summary>
     public async Task EnableNeededAsync()
     {
@@ -358,6 +359,17 @@ internal sealed partial class NetworkProfileCoordinator(NetworkProfileStore stor
             if (store.Find(net.Id.Value) is { } profile) await ApplyAsync(net, profile, CancellationToken.None);
             if (_disposed || Network?.Id != net.Id) return;
             await host.EnableFeaturesAsync(needed);
+            // Switches are on: check once so a network without a profile gets one now, not at the user's next manual check.
+            if (_disposed || NeedsFeatures != ProbeRemedies.None) return;
+            try
+            {
+                await ProbeAndSaveAsync(net, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // The switches are already on; a failed recheck only means the profile is saved at the next check.
+                LogRunFailed(logger, net.Id.Short, ex.GetType().Name);
+            }
         });
         Changed?.Invoke(); // NeedsFeatures tự trừ công tắc đã bật; bật lỗi thì banner còn
     }
