@@ -41,7 +41,7 @@ pwsh build/publish.ps1
 
 `-Version x.y.z` overrides the version; the default is `<Version>` in `src/LunaDns.App/LunaDns.App.csproj`.
 
-To try a build on a clean machine, enable Windows Sandbox and double-click `build/sandbox/LunaDNS.wsb`. It maps `artifacts\` read-only onto the sandbox desktop. Edit `HostFolder` if your clone is not in `D:\Projects\LunaDNS`.
+To try a build on a clean machine, enable Windows Sandbox and double-click `build/sandbox/LunaDNS.wsb`. It maps `artifacts\` read-only onto the sandbox desktop. Edit `HostFolder` if your clone is not in `D:\Projects\lunadns`.
 
 ### macOS
 
