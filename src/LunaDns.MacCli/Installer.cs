@@ -116,7 +116,7 @@ internal sealed class Installer(IProcessRunner runner, Action<string> say, Actio
 
     public static bool IsInstalled => File.Exists(PlistPath);
 
-    private void Bootout()
+    internal void Bootout()
     {
         var result = runner.Run(Launchctl, ["bootout", "system/" + DaemonProtocol.Label]);
         // Mã khác 0 khi daemon chưa nạp: bình thường. Chờ tiến trình cũ nhả khoá (đã hoàn tác xong), tối đa hết ExitTimeOut.

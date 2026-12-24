@@ -14,7 +14,7 @@ public sealed class InstallerBootoutTests
         var runner = new StillLoadedRunner();
         var slept = TimeSpan.Zero;
 
-        new Installer(runner, _ => { }, d => slept += d).Uninstall();
+        new Installer(runner, _ => { }, d => slept += d).Bootout();
 
         Assert.True(slept >= TimeSpan.FromSeconds(Installer.ExitTimeOutSeconds + 5), $"chỉ chờ {slept}");
         Assert.True(slept < TimeSpan.FromSeconds(Installer.ExitTimeOutSeconds + 10), $"chờ quá lâu {slept}");
@@ -26,7 +26,7 @@ public sealed class InstallerBootoutTests
         var runner = new StillLoadedRunner { LoadedFor = 3 };
         var slept = TimeSpan.Zero;
 
-        new Installer(runner, _ => { }, d => slept += d).Uninstall();
+        new Installer(runner, _ => { }, d => slept += d).Bootout();
 
         Assert.True(slept < TimeSpan.FromSeconds(2), $"chờ {slept}");
     }
