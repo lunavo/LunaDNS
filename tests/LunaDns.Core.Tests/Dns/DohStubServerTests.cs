@@ -116,6 +116,16 @@ public sealed class DohStubServerTests : IAsyncLifetime
         using var probe = ExclusiveSocket(SocketType.Dgram, ProtocolType.Udp, port); // ném nếu stub còn giữ UDP
     }
 
+    [Theory]
+    [InlineData(0, DnsStubError.PortInUse, 1, true)]
+    [InlineData(0, DnsStubError.AccessDenied, 1, true)]
+    [InlineData(0, DnsStubError.AccessDenied, 7, true)]
+    [InlineData(0, DnsStubError.AccessDenied, 8, false)]
+    [InlineData(5353, DnsStubError.AccessDenied, 1, false)]
+    [InlineData(5353, DnsStubError.PortInUse, 1, false)]
+    public void Ephemeral_bind_retries_on_port_in_use_and_access_denied(int port, DnsStubError error, int attempt, bool expected) =>
+        Assert.Equal(expected, DohStubServer.RetriesBind(port, error, attempt));
+
     [Fact]
     public void Start_rejects_non_loopback_endpoint() =>
         Assert.Throws<ArgumentException>(() => DohStubServer.Start(new IPEndPoint(IPAddress.Any, 0),

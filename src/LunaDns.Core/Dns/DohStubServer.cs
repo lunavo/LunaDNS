@@ -94,7 +94,7 @@ public sealed partial class DohStubServer : IAsyncDisposable
                 BindOnce(endPoint);
                 return;
             }
-            catch (DnsStubException ex) when (endPoint.Port == 0 && ex.Error == DnsStubError.PortInUse && attempt < EphemeralBindAttempts)
+            catch (DnsStubException ex) when (RetriesBind(endPoint.Port, ex.Error, attempt))
             {
                 _udp?.Dispose();
                 _tcp?.Dispose();
@@ -103,6 +103,13 @@ public sealed partial class DohStubServer : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Port 0 only: UDP gets any free port, then TCP must bind the same number. Windows answers AccessDenied (not
+    /// AddressAlreadyInUse) when that number is in a reserved TCP range or held exclusively, so both are retried.
+    /// </summary>
+    internal static bool RetriesBind(int port, DnsStubError error, int attempt) =>
+        port == 0 && error is (DnsStubError.PortInUse or DnsStubError.AccessDenied) && attempt < EphemeralBindAttempts;
 
     private void BindOnce(IPEndPoint endPoint)
     {
