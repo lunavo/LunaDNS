@@ -60,7 +60,7 @@ public sealed class UpdateBannerViewModelTests
     }
 
     [Fact]
-    public void Up_to_date_and_failure_do_not_show_or_hide()
+    public void Up_to_date_and_failure_do_not_show_and_failure_does_not_hide()
     {
         var banner = Create();
         banner.Show(new UpdateCheckResult(UpdateStatus.UpToDate, null, null));
@@ -70,6 +70,45 @@ public sealed class UpdateBannerViewModelTests
         banner.Show(Newer());
         banner.Show(UpdateCheckResult.Failed);
         Assert.True(banner.IsVisible);
+    }
+
+    /// <summary>0.17 spec 4.3: the index was rolled back, so the shown version is withdrawn.</summary>
+    [Fact]
+    public void Up_to_date_after_newer_hides_the_banner()
+    {
+        var queue = new BannerQueue();
+        var banner = new UpdateBannerViewModel(_shell, new Version(0, 9, 0, 0), _errors.Add, () => _skipped, v => _skipped = v, queue);
+        banner.Show(Newer());
+
+        banner.Show(new UpdateCheckResult(UpdateStatus.UpToDate, new Version(0, 9, 0), null), respectSkip: true);
+
+        Assert.False(banner.IsVisible);
+        Assert.Null(queue.Current);
+        Assert.Null(_skipped); // withdrawn, not skipped: a later newer version still shows
+    }
+
+    [Fact]
+    public async Task Up_to_date_during_a_download_cancels_it_and_installs_nothing()
+    {
+        var started = new TaskCompletionSource();
+        var banner = new UpdateBannerViewModel(_shell, new Version(0, 9, 0, 0), _errors.Add, () => _skipped, v => _skipped = v, null,
+            async (v, p, ct) =>
+            {
+                started.SetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+                return new DownloadResult(DownloadOutcome.Network);
+            }, _installer, _prompts);
+        banner.Show(Newer());
+        var install = banner.OpenCommand.ExecuteAsync();
+        await started.Task;
+
+        banner.Show(new UpdateCheckResult(UpdateStatus.UpToDate, new Version(0, 9, 0), null));
+        await install.WaitAsync(TimeSpan.FromSeconds(10)); // without the cancel the download never ends: fail, do not hang
+
+        Assert.False(banner.IsVisible);
+        Assert.False(banner.IsBusy);
+        Assert.Null(_installer.Installed);
+        Assert.Null(banner.Status);
     }
 
     [Fact]

@@ -82,9 +82,10 @@ public sealed class MaintenanceTests
     }
 
     [Fact]
-    public async Task Silent_check_ignores_up_to_date_and_failure()
+    public async Task Silent_check_returns_up_to_date_so_a_withdrawn_banner_can_be_hidden_and_ignores_failure()
     {
-        Assert.Null(await Maintenance.CheckSilentlyAsync(Returns(new UpdateCheckResult(UpdateStatus.UpToDate, null, null)), CancellationToken.None));
+        var upToDate = new UpdateCheckResult(UpdateStatus.UpToDate, new Version(0, 9, 0), null);
+        Assert.Same(upToDate, await Maintenance.CheckSilentlyAsync(Returns(upToDate), CancellationToken.None));
         Assert.Null(await Maintenance.CheckSilentlyAsync(Returns(UpdateCheckResult.Failed), CancellationToken.None));
         Assert.Empty(_prompts.InformTitles);
     }

@@ -165,10 +165,12 @@ public sealed class AdvancedSettingsViewModelTests
     public async Task Save_custom_sends_the_resolved_server_to_the_owner_before_saving_locally()
     {
         var sent = new List<CustomDoh>();
+        var savedLocallyWhenSent = new List<CustomDoh?>();
         _store = c =>
         {
             sent.Add(c);
-            Assert.Null(_settings.CustomDoh); // not saved locally yet
+            // Recorded, not asserted here: an assert inside the callback would be swallowed by AsyncCommand's onError.
+            savedLocallyWhenSent.Add(_settings.CustomDoh);
             return Task.FromResult(new CustomDohApplyResult(true, null, c));
         };
         var vm = Create();
@@ -177,6 +179,7 @@ public sealed class AdvancedSettingsViewModelTests
         await vm.SaveCustomDohCommand.ExecuteAsync();
 
         Assert.Equal(["9.9.9.9"], Assert.Single(sent).ResolvedAddresses);
+        Assert.Null(Assert.Single(savedLocallyWhenSent)); // not saved locally yet when the owner got it
         Assert.True(sent[0].SameAs(_settings.CustomDoh));
     }
 

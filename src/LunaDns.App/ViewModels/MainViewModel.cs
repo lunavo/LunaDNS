@@ -1450,11 +1450,11 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         : System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture;
 
     /// <summary>Manifest đã kiểm chữ ký của lượt kiểm tra gần nhất có bản mới; nút Cập nhật tải theo đúng bản này.</summary>
-    private ReleaseManifest? _updateManifest;
+    private readonly HeldUpdateManifest _updateManifest = new();
 
     private Task<DownloadResult> DownloadUpdateAsync(Version latest, IProgress<int> progress, CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _updateManifest) is not { } manifest || manifest.Version != latest)
+        if (_updateManifest.For(latest) is not { } manifest)
             return Task.FromResult(new DownloadResult(DownloadOutcome.NoManifest));
         var onUi = new Progress<int>(progress.Report);
         return Task.Run(() => new UpdateDownloader(UpdateDownloadHttp, AppInfo.Repository, _updateFolder,
@@ -1466,7 +1466,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
     {
         var result = await new UpdateChecker(UpdateHttp, AppInfo.Repository, AppInfo.Version, ReleaseKeys.Production, _logger)
             .CheckAsync(cancellationToken).ConfigureAwait(false);
-        if (result.Manifest is { } manifest) Volatile.Write(ref _updateManifest, manifest);
+        _updateManifest.Record(result);
         return result;
     }
 

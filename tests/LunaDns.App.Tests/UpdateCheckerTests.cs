@@ -122,6 +122,14 @@ public sealed class UpdateCheckerTests
     }
 
     [Fact]
+    public async Task A_connection_that_drops_while_reading_the_body_is_Failed()
+    {
+        var result = await Checker("0.16.1", _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new DroppingStream()) })
+            .CheckAsync(CancellationToken.None);
+        Assert.Equal(UpdateStatus.Failed, result.Status);
+    }
+
+    [Fact]
     public async Task Caller_cancellation_is_not_swallowed()
     {
         using var cts = new CancellationTokenSource();
@@ -139,5 +147,24 @@ public sealed class UpdateCheckerTests
             response.RequestMessage ??= request; // HttpClientHandler does this; a stub must do it itself
             return Task.FromResult(response);
         }
+    }
+
+    /// <summary>A body whose connection drops mid-stream, as HttpIOException does on a real socket.</summary>
+    private sealed class DroppingStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("connection reset");
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException<int>(new IOException("connection reset"));
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            Task.FromException<int>(new IOException("connection reset"));
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

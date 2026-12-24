@@ -4,7 +4,7 @@ namespace LunaDns.App.ViewModels;
 
 /// <summary>
 /// Dải báo "có bản mới" (spec 2026-11-15). Hiện khi tự kiểm lúc mở app hay nút "Kiểm tra cập nhật" thấy bản mới;
-/// UpToDate/Failed không đổi gì. Tải mở trang Release (URL đã lọc trong UpdateChecker), ✕ ẩn đến lần mở app sau.
+/// 0.17: UpToDate ẩn dải (chỉ mục đã thu hồi bản đó), Failed không đổi gì. Tải mở trang Release (URL đã lọc trong UpdateChecker), ✕ ẩn đến lần mở app sau.
 /// </summary>
 internal sealed class UpdateBannerViewModel : ObservableObject
 {
@@ -70,6 +70,13 @@ internal sealed class UpdateBannerViewModel : ObservableObject
     /// <param name="respectSkip">Tự kiểm ngầm: bản đã bỏ qua thì không hiện lại. Nút "Kiểm tra cập nhật" của người dùng thì luôn hiện.</param>
     public void Show(UpdateCheckResult result, bool respectSkip = false)
     {
+        if (result.Status == UpdateStatus.UpToDate)
+        {
+            // 0.17 spec 4.3: the index no longer offers the shown version (rolled back). Withdraw it, and stop a
+            // download that is still running; Failed says nothing about the index and leaves the banner as it is.
+            if (_update is not null) Hide();
+            return;
+        }
         if (result.Status != UpdateStatus.NewerAvailable) return;
         if (respectSkip && result.Latest?.ToString() is { } latest && latest == _skippedVersion()) return;
         Set(result);
@@ -90,9 +97,14 @@ internal sealed class UpdateBannerViewModel : ObservableObject
 
     private Task DismissAsync()
     {
+        Hide();
+        return Task.CompletedTask;
+    }
+
+    private void Hide()
+    {
         _cancel?.Invoke();
         Set(null);
-        return Task.CompletedTask;
     }
 
     private Task PrimaryAsync() => CanSelfUpdate ? InstallAsync() : OpenAsync();

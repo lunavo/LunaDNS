@@ -27,13 +27,16 @@ internal sealed class Maintenance(IUserPrompts prompts, ISystemShell shell, IAut
         return result;
     }
 
-    /// <summary>Tự kiểm khi mở app (spec 2026-11-15): không hộp thoại; null khi không có bản mới hay kiểm lỗi.</summary>
+    /// <summary>
+    /// Tự kiểm khi mở app (spec 2026-11-15): không hộp thoại; null khi kiểm lỗi. UpToDate is returned too, so the caller
+    /// can withdraw a banner for a version the index no longer offers (0.17 spec 4.3).
+    /// </summary>
     public static async Task<UpdateCheckResult?> CheckSilentlyAsync(Func<CancellationToken, Task<UpdateCheckResult>> check, CancellationToken cancellationToken)
     {
         try
         {
             var result = await check(cancellationToken).ConfigureAwait(true);
-            return result.Status == UpdateStatus.NewerAvailable ? result : null;
+            return result.Status == UpdateStatus.Failed ? null : result;
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {

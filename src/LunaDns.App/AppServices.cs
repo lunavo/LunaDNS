@@ -162,7 +162,9 @@ internal sealed partial class AppServices : IAsyncDisposable
     }
 
     /// <summary>Phân giải lại host Tự nhập (D2). Lỗi hoặc không có Tự nhập thì null; người gọi dùng IP cũ.</summary>
-    private async Task<CustomDoh?> RefreshCustomDohAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    /// <param name="resolve">Test seam; null resolves through <see cref="ResolveCustomDohAsync"/>.</param>
+    internal async Task<CustomDoh?> RefreshCustomDohAsync(TimeSpan timeout, CancellationToken cancellationToken,
+        Func<CustomDoh, CancellationToken, Task<CustomDoh>>? resolve = null)
     {
         var custom = Settings.CustomDoh;
         if (custom is null || !CustomDohParser.TryParseEndpoint(custom.Endpoint, out _)) return null;
@@ -170,8 +172,11 @@ internal sealed partial class AppServices : IAsyncDisposable
         resolveTimeout.CancelAfter(timeout);
         try
         {
-            var resolved = await ResolveCustomDohAsync(custom, resolveTimeout.Token).ConfigureAwait(false);
+            var resolved = await (resolve ?? ResolveCustomDohAsync)(custom, resolveTimeout.Token).ConfigureAwait(false);
             if (resolved.SameAs(custom)) return resolved;
+            // Review I3: the user may have saved another server while this resolved. Pushing the stale one would
+            // overwrite it in the background service, and the next start would copy it back into the app. Drop it.
+            if (!SameServer(custom, Settings.CustomDoh)) return null;
             // macOS: the background service owns the server; if it refuses, treat it as not re-resolved.
             var stored = await Features.SetCustomDohAsync(resolved).ConfigureAwait(false);
             return stored.Success ? stored.Stored : null;
@@ -182,6 +187,12 @@ internal sealed partial class AppServices : IAsyncDisposable
             return null; // giữ IP cũ; kết quả đo cho thấy máy đó có dùng được không
         }
     }
+
+    /// <summary>Same endpoint and manual addresses: what the user typed, as opposed to the addresses resolved for it.</summary>
+    internal static bool SameServer(CustomDoh started, CustomDoh? now) =>
+        now is not null
+        && string.Equals(started.Endpoint, now.Endpoint, StringComparison.Ordinal)
+        && started.ManualAddresses.SequenceEqual(now.ManualAddresses, StringComparer.Ordinal);
 
     /// <summary>Thời gian đo DoH trong một lượt dò D3 (cả lượt tối đa 60 giây, do giao diện giữ).</summary>
     internal static readonly TimeSpan TuneDohTimeout = TimeSpan.FromSeconds(10);
@@ -290,8 +301,22 @@ internal sealed partial class AppServices : IAsyncDisposable
     public Task<TuningApplyResult> ApplySavedTuningAsync()
     {
         var settings = Settings;
-        return Features.ApplyTuningAsync(settings.EffectiveDoh(), settings.CurrentCandidate());
+        return Features.ApplyTuningAsync(LiveDoh(settings, Features.Availability), settings.CurrentCandidate());
     }
+
+    /// <summary>
+    /// The provider a live apply sends. macOS: the URL fields only show once "Tự nhập" is picked, and the background service
+    /// refuses Custom until set-custom-doh has stored a server. Until a usable server is saved, send what
+    /// <see cref="AppSettings.DohServers"/> falls back to (Cloudflare, as Windows does with Custom and no server), so app and
+    /// service resolve through the same servers and no error shows. Saving the server changes the tuning signature, and the
+    /// next live apply sends Custom. Windows is unchanged: FeatureSet reads the settings itself.
+    /// </summary>
+    internal static DohProvider LiveDoh(AppSettings settings, ControllerAvailability availability) =>
+        availability != ControllerAvailability.Local
+        && settings.EffectiveDoh() == DohProvider.Custom
+        && CustomDohParser.ToServer(settings.CustomDoh) is null
+            ? DohProvider.Cloudflare
+            : settings.EffectiveDoh();
 
     /// <summary>
     /// <see cref="UpdateSettings"/>; lỗi ghi file thì trả lời cho người dùng thay vì ném (Settings giữ nguyên).

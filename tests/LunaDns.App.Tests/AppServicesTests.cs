@@ -258,6 +258,91 @@ public sealed class AppServicesTests : IDisposable
         Assert.Equal(0, controller.Shutdowns);
     }
 
+    /// <summary>
+    /// macOS, review I2: picking "Tự nhập" before a server is saved must not send Custom (the service refuses it and an
+    /// error shows). The service gets Cloudflare, the chain AppSettings.DohServers falls back to, as on Windows.
+    /// </summary>
+    [Fact]
+    public async Task Live_tuning_through_daemon_sends_the_fallback_while_custom_has_no_usable_server()
+    {
+        var controller = new SelectionOnlyController { TuningResult = new TuningApplyResult(true, null) };
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings.WithDoh(DohProvider.Google);
+        services.Settings = services.Settings.WithDoh(DohProvider.Custom) with { CustomDoh = new CustomDoh { Endpoint = "https://doh.example/dns-query" } };
+
+        var result = await services.ApplySavedTuningAsync();
+
+        Assert.True(result.Success);
+        Assert.Equal(DohProvider.Cloudflare, controller.AppliedDoh);
+        Assert.Equal(DohProvider.Custom, services.Settings.EffectiveDoh()); // the app keeps the user's choice
+    }
+
+    [Fact]
+    public async Task Live_tuning_through_daemon_sends_custom_once_a_usable_server_is_saved()
+    {
+        var controller = new SelectionOnlyController { TuningResult = new TuningApplyResult(true, null) };
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings.WithDoh(DohProvider.Custom) with
+        {
+            CustomDoh = new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = ["192.0.2.1"] },
+        };
+
+        await services.ApplySavedTuningAsync();
+
+        Assert.Equal(DohProvider.Custom, controller.AppliedDoh);
+    }
+
+    private static readonly CustomDoh ServerA = new() { Endpoint = "https://a.example/dns-query", ResolvedAddresses = ["192.0.2.1"] };
+
+    /// <summary>Review I3: a re-resolve of A that ends after the user saved B must not push A to the owner.</summary>
+    [Fact]
+    public async Task Re_resolve_drops_its_result_when_the_user_saved_another_server_meanwhile()
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { CustomDoh = ServerA };
+        var serverB = new CustomDoh { Endpoint = "https://b.example/dns-query", ResolvedAddresses = ["192.0.2.2"] };
+
+        var resolved = await services.RefreshCustomDohAsync(TimeSpan.FromSeconds(5), CancellationToken.None, (custom, _) =>
+        {
+            services.Settings = services.Settings with { CustomDoh = serverB }; // Save of B finished first
+            return Task.FromResult(custom with { ResolvedAddresses = ["198.51.100.1"] });
+        });
+
+        Assert.Null(resolved);
+        Assert.Empty(controller.StoredCustomDoh);
+        Assert.Same(serverB, services.Settings.CustomDoh);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Re_resolve_pushes_new_addresses_while_the_server_is_unchanged(bool onlyResolvedAddressesChanged)
+    {
+        var controller = new SelectionOnlyController();
+        await using var services = new AppServices(_app.Paths, _ => controller, NullLoggerFactory.Instance);
+        services.Settings = services.Settings with { CustomDoh = ServerA };
+
+        var resolved = await services.RefreshCustomDohAsync(TimeSpan.FromSeconds(5), CancellationToken.None, (custom, _) =>
+        {
+            // Measure wrote other resolved addresses for the same URL: still the same server.
+            if (onlyResolvedAddressesChanged) services.Settings = services.Settings with { CustomDoh = custom with { ResolvedAddresses = ["203.0.113.9"] } };
+            return Task.FromResult(custom with { ResolvedAddresses = ["198.51.100.1"] });
+        });
+
+        Assert.Equal(["198.51.100.1"], resolved!.ResolvedAddresses);
+        Assert.Single(controller.StoredCustomDoh);
+    }
+
+    [Fact]
+    public void Live_doh_on_windows_sends_custom_unchanged()
+    {
+        var settings = new AppSettings().WithDoh(DohProvider.Custom);
+
+        Assert.Equal(DohProvider.Custom, AppServices.LiveDoh(settings, ControllerAvailability.Local));
+        Assert.Equal(DohProvider.Cloudflare, AppServices.LiveDoh(settings, ControllerAvailability.DaemonRunning));
+    }
+
     [Fact]
     public void Tune_choices_include_a_usable_custom_doh_on_every_platform()
     {
@@ -298,13 +383,22 @@ public sealed class AppServicesTests : IDisposable
 
         public TuneCandidate? AppliedCandidate { get; private set; }
 
+        public DohProvider? AppliedDoh { get; private set; }
+
         public Task<TuningApplyResult> ApplyTuningAsync(DohProvider doh, TuneCandidate candidate, Action? restore = null)
         {
             AppliedCandidate = candidate;
+            AppliedDoh = doh;
             return PendingTuning ?? (TuningResult is { } result ? Task.FromResult(result) : throw new NotSupportedException());
         }
 
-        public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom) => Task.FromResult(new CustomDohApplyResult(true, null, custom));
+        public List<CustomDoh> StoredCustomDoh { get; } = [];
+
+        public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom)
+        {
+            StoredCustomDoh.Add(custom);
+            return Task.FromResult(new CustomDohApplyResult(true, null, custom));
+        }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

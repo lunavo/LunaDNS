@@ -44,6 +44,11 @@ internal sealed partial class UpdateChecker(HttpClient http, string repository, 
         {
             return Fail(ex.Message);
         }
+        catch (IOException ex)
+        {
+            // The connection dropped while the body streamed in (HttpIOException is an IOException).
+            return Fail(ex.Message);
+        }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // HttpClient timeout; a caller's cancellation keeps propagating.
