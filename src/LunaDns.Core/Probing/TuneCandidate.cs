@@ -12,7 +12,8 @@ public sealed record TuneCandidate(HelloSplit Split, int DelayMs)
 }
 
 /// <summary>Cấu hình đang dùng ở nơi giữ thật (Windows: settings của app; macOS: daemon).</summary>
-public sealed record TuningState(DohProvider Doh, TuneCandidate Candidate);
+/// <param name="CustomDoh">The custom DoH server the owner stores (macOS: the background service); null if unknown.</param>
+public sealed record TuningState(DohProvider Doh, TuneCandidate Candidate, CustomDoh? CustomDoh = null);
 
 /// <summary>Thứ tự thử của D3: tổ hợp đang dùng trước, rồi đi từ ít can thiệp tới nhiều.</summary>
 public static class TuneCandidates

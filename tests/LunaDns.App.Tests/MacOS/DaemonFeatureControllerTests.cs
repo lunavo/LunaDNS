@@ -587,6 +587,51 @@ public sealed class DaemonFeatureControllerTests
     }
 
     [Fact]
+    public async Task Get_tuning_carries_the_custom_doh()
+    {
+        var custom = new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] };
+        var tuning = new DaemonTuning(DohProvider.Custom, SplitMode.FirstByte, false, 0);
+        _daemon.Reply = r => r.Command == DaemonProtocol.GetTuning ? new DaemonResponse(true, Tuning: tuning, CustomDoh: custom) : null;
+        await using var controller = Create();
+
+        var state = await controller.GetTuningAsync();
+
+        Assert.True(custom.SameAs(state!.CustomDoh));
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_sends_the_capped_server()
+    {
+        await using var controller = Create();
+        var many = Enumerable.Range(1, 20).Select(i => $"10.0.0.{i}").ToArray();
+        var custom = new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = many, ResolvedAddresses = many };
+
+        var result = await controller.SetCustomDohAsync(custom);
+
+        var sent = _daemon.LastRequest!;
+        Assert.Equal(DaemonProtocol.SetCustomDoh, sent.Command);
+        Assert.Equal(CustomDoh.MaxAddresses, sent.CustomDoh!.ManualAddresses.Count);
+        Assert.Equal(CustomDoh.MaxAddresses, sent.CustomDoh.ResolvedAddresses.Count);
+        Assert.True(result.Success);
+        Assert.True(custom.Capped().SameAs(result.Stored));
+        Assert.Equal(CustomDoh.MaxAddresses, result.Stored.ResolvedAddresses.Count);
+    }
+
+    [Fact]
+    public async Task Set_custom_doh_on_an_old_service_asks_for_reinstall()
+    {
+        await using var controller = Create();
+        await controller.RefreshAsync();
+        _daemon.Reply = r => r.Command == DaemonProtocol.SetCustomDoh ? new DaemonResponse(false, "Lệnh lạ: set-custom-doh") : null;
+
+        var result = await controller.SetCustomDohAsync(new CustomDoh { Endpoint = "https://doh.example/dns-query", ResolvedAddresses = ["9.9.9.9"] });
+
+        Assert.False(result.Success);
+        Assert.Equal(Strings.DaemonNeedsUpdateTuning, result.Message);
+        Assert.True(controller.ServiceOutdated);
+    }
+
+    [Fact]
     public async Task Apply_tuning_sends_set_tuning_and_maps_old_daemon_reply()
     {
         _daemon.Reply = r => new DaemonResponse(false, $"Lệnh lạ: {r.Command}");

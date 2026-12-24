@@ -144,9 +144,20 @@ internal sealed partial class DaemonFeatureController : IFeatureController
     }
 
     public async Task<TuningState?> GetTuningAsync() =>
-        await SendAsync(new DaemonRequest(DaemonProtocol.GetTuning)).ConfigureAwait(false) is { Ok: true, Tuning: { } tuning }
-            ? new TuningState(tuning.Doh, tuning.ToCandidate())
+        await SendAsync(new DaemonRequest(DaemonProtocol.GetTuning)).ConfigureAwait(false) is { Ok: true, Tuning: { } tuning } response
+            ? new TuningState(tuning.Doh, tuning.ToCandidate(), response.CustomDoh)
             : null;
+
+    /// <summary>The service caps each address list at 16, so cut here and report what was really stored.</summary>
+    public async Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom)
+    {
+        ArgumentNullException.ThrowIfNull(custom);
+        var capped = custom.Capped();
+        var response = await SendAsync(new DaemonRequest(DaemonProtocol.SetCustomDoh, CustomDoh: capped)).ConfigureAwait(false);
+        if (response is null) return new(false, ErrorMessages.For(FeatureError.ServiceUnavailable), capped);
+        if (response.Ok) return new(true, null, capped);
+        return new(false, IsUnknownCommand(response) ? Strings.DaemonNeedsUpdateTuning : response.Message, capped);
+    }
 
     /// <summary>
     /// Dịch vụ nền tự kiểm, áp, lưu và tự quay lại khi lỗi, nên bỏ qua restore. Bản cũ chưa biết set-tuning trả "Lệnh lạ:"

@@ -153,6 +153,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         ToggleAutoResumeCommand = new AsyncCommand(ToggleAutoResumeAsync, OnError);
         Advanced = new AdvancedSettingsViewModel(() => _services.Settings, SaveSettings,
             (timeout, token) => _services.MeasureDohAsync(timeout, token), (draft, token) => _services.ResolveCustomDohAsync(draft, token),
+            c => _services.SetCustomDohAsync(c),
             (text, tone) => ShowMessage(text, tone), () => _isTuning, () => TuneCommand?.RaiseCanExecuteChanged(), OnBusyEnded, OnError,
             PlatformInfo.SupportsCustomDoh());
         // Không dò khi việc khác đang chạy: Đo/Lưu Tự nhập/thẻ/Kiểm tra có thể ghi settings giữa lúc áp cấu hình dò được.
@@ -567,6 +568,35 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         _ = ResumeThenCheckAsync();
         _ = Task.Run(_updateFolder.TryClear);
         _ = new UpdateSchedule(TimeProvider.System, UpdateStartupDelay, UpdateInterval).RunAsync(CheckUpdateSilentlyAsync, _lifetime.Token);
+        _ = SyncCustomDohSafeAsync();
+    }
+
+    private async Task SyncCustomDohSafeAsync()
+    {
+        try
+        {
+            await SyncCustomDohAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            OnError(ex);
+        }
+    }
+
+    /// <summary>macOS: the background service owns the custom DoH server; adopt its copy when it differs.</summary>
+    /// <remarks>
+    /// At start the controller has not heard from the service yet (DaemonConnecting), so ask first: every reply of the
+    /// service carries its status, and get-tuning only returns a value when the service is running. Runs on the UI thread.
+    /// </remarks>
+    private async Task SyncCustomDohAsync()
+    {
+        if (_services.Features.Availability == ControllerAvailability.Local) return;
+        var tuning = await Task.Run(_services.Features.GetTuningAsync).ConfigureAwait(true);
+        if (_services.Features.Availability != ControllerAvailability.DaemonRunning) return;
+        if (tuning?.CustomDoh is not { } theirs) return;
+        if (theirs.SameAs(_services.Settings.CustomDoh)) return;
+        SaveSettings(s => s with { CustomDoh = theirs });
+        Advanced.LoadCustomDohFields();
     }
 
     /// <summary>0.15.2: Setup im lặng lần trước không đưa app lên bản đích ⇒ báo một lần, nút "Hiện trong Explorer" chỉ nhật ký Setup.</summary>
@@ -1317,6 +1347,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable, INe
         await Task.Run(() => _services.Features.RefreshAsync());
         if (!result.Success) return;
         await LoadDomainsAsync();
+        await SyncCustomDohAsync();
         await RestoreAfterInstallAsync(before);
     });
 

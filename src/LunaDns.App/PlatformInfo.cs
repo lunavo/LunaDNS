@@ -19,8 +19,8 @@ internal static partial class PlatformInfo
     public static partial Func<Task<Features.ServiceInstallResult>>? ServiceUninstaller();
 
     /// <summary>
-    /// Mục DoH "Tự nhập". macOS ẩn: <c>DaemonTuning</c> chỉ mang máy DoH dựng sẵn (enum), chưa mang URL và IP bootstrap
-    /// nên dịch vụ nền không áp được máy tự nhập.
+    /// Mục DoH "Tự nhập". Both platforms from 0.17; on macOS the app resolves the addresses and the background service
+    /// stores them (set-custom-doh).
     /// </summary>
     public static partial bool SupportsCustomDoh();
 

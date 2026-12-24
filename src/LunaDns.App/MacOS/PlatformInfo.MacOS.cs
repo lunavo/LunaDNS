@@ -14,7 +14,7 @@ internal static partial class PlatformInfo
 
     public static partial bool HasAdvancedSettings() => true;
 
-    public static partial bool SupportsCustomDoh() => false;
+    public static partial bool SupportsCustomDoh() => true;
 
     public static partial Func<Task<Features.ServiceInstallResult>>? ServiceUninstaller() =>
         async () => DaemonSetup.FindCli(AppContext.BaseDirectory) is { } cli

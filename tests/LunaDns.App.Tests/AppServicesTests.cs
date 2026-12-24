@@ -259,12 +259,13 @@ public sealed class AppServicesTests : IDisposable
     }
 
     [Fact]
-    public void Tune_choices_leave_out_custom_doh_unless_local()
+    public void Tune_choices_include_a_usable_custom_doh_on_every_platform()
     {
         var custom = new CustomDoh { Endpoint = "https://doh.example/dns-query", ManualAddresses = ["192.0.2.1"] };
 
-        Assert.Contains(AppServices.TuneChoices(ControllerAvailability.Local, custom), c => c.Provider == DohProvider.Custom);
-        Assert.DoesNotContain(AppServices.TuneChoices(ControllerAvailability.DaemonRunning, custom), c => c.Provider == DohProvider.Custom);
+        Assert.Contains(AppServices.TuneChoices(custom), c => c.Provider == DohProvider.Custom);
+        Assert.DoesNotContain(AppServices.TuneChoices(null), c => c.Provider == DohProvider.Custom);
+        Assert.DoesNotContain(AppServices.TuneChoices(new CustomDoh { Endpoint = "https://doh.example/dns-query" }), c => c.Provider == DohProvider.Custom);
     }
 
     /// <summary>Chỉ trả lựa chọn tên miền; các lệnh khác không dùng tới trong test này.</summary>
@@ -302,6 +303,8 @@ public sealed class AppServicesTests : IDisposable
             AppliedCandidate = candidate;
             return PendingTuning ?? (TuningResult is { } result ? Task.FromResult(result) : throw new NotSupportedException());
         }
+
+        public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom) => Task.FromResult(new CustomDohApplyResult(true, null, custom));
 
         public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

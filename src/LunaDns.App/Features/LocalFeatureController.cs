@@ -150,6 +150,9 @@ internal sealed partial class LocalFeatureController : IFeatureController
         return new(false, restore is null || result.PreviousRestored ? message : $"{message} {Strings.ChangesLeftBehind}", result.Error);
     }
 
+    /// <summary>Windows: the app's settings.json is the owner, so there is nothing to send.</summary>
+    public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom) => Task.FromResult(new CustomDohApplyResult(true, null, custom));
+
     public async Task<int> ShutdownAsync(ShutdownReason reason)
     {
         if (reason == ShutdownReason.UserQuit) Resumer.Forget();

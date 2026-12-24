@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Probing;
 using LunaDns.Core.Settings;
@@ -16,6 +17,7 @@ internal sealed class AdvancedSettingsViewModel : ObservableObject
     private readonly Action<Func<AppSettings, AppSettings>> _save;
     private readonly Func<TimeSpan, CancellationToken, Task<DohMeasurement>> _measure;
     private readonly Func<CustomDoh, CancellationToken, Task<CustomDoh>> _resolve;
+    private readonly Func<CustomDoh, Task<CustomDohApplyResult>> _store;
     private readonly Action<string, Tone> _showMessage;
     private readonly Func<bool> _isTuning;
     private readonly Action _busyChanged;
@@ -26,6 +28,7 @@ internal sealed class AdvancedSettingsViewModel : ObservableObject
         Action<Func<AppSettings, AppSettings>> save,
         Func<TimeSpan, CancellationToken, Task<DohMeasurement>> measure,
         Func<CustomDoh, CancellationToken, Task<CustomDoh>> resolve,
+        Func<CustomDoh, Task<CustomDohApplyResult>> store,
         Action<string, Tone> showMessage,
         Func<bool> isTuning,
         Action busyChanged,
@@ -37,6 +40,7 @@ internal sealed class AdvancedSettingsViewModel : ObservableObject
         _save = save;
         _measure = measure;
         _resolve = resolve;
+        _store = store;
         _showMessage = showMessage;
         _isTuning = isTuning;
         _busyChanged = busyChanged;
@@ -47,8 +51,14 @@ internal sealed class AdvancedSettingsViewModel : ObservableObject
         _dohItems = BuildDohItems(new Dictionary<DohProvider, DohLatency>());
         MeasureDohCommand = new AsyncCommand(MeasureDohAsync, onError, () => !_isSavingCustomDoh && !_isTuning());
         SaveCustomDohCommand = new AsyncCommand(SaveCustomDohAsync, onError, () => !_isMeasuringDoh);
-        _customDohUrl = _settings().CustomDoh?.Endpoint ?? string.Empty;
-        _customDohAddresses = string.Join(", ", _settings().CustomDoh?.ManualAddresses ?? []);
+        LoadCustomDohFields();
+    }
+
+    /// <summary>Reads the custom DoH fields and status line from the saved settings (at start, and after adopting the service's copy).</summary>
+    internal void LoadCustomDohFields()
+    {
+        CustomDohUrl = _settings().CustomDoh?.Endpoint ?? string.Empty;
+        CustomDohAddresses = string.Join(", ", _settings().CustomDoh?.ManualAddresses ?? []);
         RefreshCustomDohStatus();
     }
 
@@ -250,14 +260,22 @@ internal sealed class AdvancedSettingsViewModel : ObservableObject
         try
         {
             var resolved = await Task.Run(() => _resolve(draft, timeout.Token));
-            _save(s => s with { CustomDoh = resolved });
+            var stored = await _store(resolved);
+            if (!stored.Success)
+            {
+                CustomDohStatus = stored.Message ?? Strings.DohCustomResolveFailed;
+                return;
+            }
+            _save(s => s with { CustomDoh = stored.Stored });
             RefreshCustomDohStatus();
         }
         catch (Exception ex) when (ex is DohException or OperationCanceledException)
         {
             // URL mới không có IP thì không ghi: máy Tự nhập cũ vẫn dùng tiếp.
-            if (CustomDohBootstrap.AfterFailedResolve(old, draft) is { } keep)
-                _save(s => s with { CustomDoh = keep });
+            // The owner (macOS: background service) must accept it first; refused means nothing is saved.
+            if (CustomDohBootstrap.AfterFailedResolve(old, draft) is { } keep
+                && await _store(keep) is { Success: true } kept)
+                _save(s => s with { CustomDoh = kept.Stored });
             CustomDohStatus = Strings.DohCustomResolveFailed;
         }
         finally

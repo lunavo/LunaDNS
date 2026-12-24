@@ -1,3 +1,4 @@
+using LunaDns.App.Features;
 using LunaDns.App.ViewModels;
 using LunaDns.Core.Dns;
 using LunaDns.Core.Settings;
@@ -15,9 +16,10 @@ public sealed class AdvancedSettingsViewModelTests
     private Func<TimeSpan, CancellationToken, Task<DohMeasurement>> _measure = (_, _) => Task.FromResult(new DohMeasurement([], null));
     private Func<CustomDoh, CancellationToken, Task<CustomDoh>> _resolve =
         (draft, _) => Task.FromResult(draft with { ResolvedAddresses = ["9.9.9.9"] });
+    private Func<CustomDoh, Task<CustomDohApplyResult>> _store = c => Task.FromResult(new CustomDohApplyResult(true, null, c));
 
     private AdvancedSettingsViewModel Create(bool supportsCustomDoh = true) =>
-        _vm = new AdvancedSettingsViewModel(() => _settings, Save, (t, c) => _measure(t, c), (d, c) => _resolve(d, c),
+        _vm = new AdvancedSettingsViewModel(() => _settings, Save, (t, c) => _measure(t, c), (d, c) => _resolve(d, c), c => _store(c),
             (text, tone) => _messages.Add((text, tone)), () => _tuning, () => _busyChanged++, () => _busyEnded++, _ => { }, supportsCustomDoh);
 
     // Same contract as MainViewModel.SaveSettings: write, then tell the view model.
@@ -156,6 +158,39 @@ public sealed class AdvancedSettingsViewModelTests
 
         Assert.Equal(["9.9.9.9"], _settings.CustomDoh!.ResolvedAddresses);
         Assert.Equal(Strings.Format(nameof(Strings.DohCustomUsingFormat), "9.9.9.9"), vm.CustomDohStatus);
+        Assert.Equal(1, _busyEnded);
+    }
+
+    [Fact]
+    public async Task Save_custom_sends_the_resolved_server_to_the_owner_before_saving_locally()
+    {
+        var sent = new List<CustomDoh>();
+        _store = c =>
+        {
+            sent.Add(c);
+            Assert.Null(_settings.CustomDoh); // not saved locally yet
+            return Task.FromResult(new CustomDohApplyResult(true, null, c));
+        };
+        var vm = Create();
+        vm.CustomDohUrl = "https://doh.example/dns-query";
+
+        await vm.SaveCustomDohCommand.ExecuteAsync();
+
+        Assert.Equal(["9.9.9.9"], Assert.Single(sent).ResolvedAddresses);
+        Assert.True(sent[0].SameAs(_settings.CustomDoh));
+    }
+
+    [Fact]
+    public async Task Save_custom_refused_by_the_owner_is_not_saved_and_shows_its_message()
+    {
+        _store = c => Task.FromResult(new CustomDohApplyResult(false, "Cài lại dịch vụ nền", c));
+        var vm = Create();
+        vm.CustomDohUrl = "https://doh.example/dns-query";
+
+        await vm.SaveCustomDohCommand.ExecuteAsync();
+
+        Assert.Null(_settings.CustomDoh);
+        Assert.Equal("Cài lại dịch vụ nền", vm.CustomDohStatus);
         Assert.Equal(1, _busyEnded);
     }
 

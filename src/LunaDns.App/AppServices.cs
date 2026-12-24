@@ -126,6 +126,9 @@ internal sealed partial class AppServices : IAsyncDisposable
 
     public Task<DomainListState?> GetDomainListAsync() => Features.GetDomainListAsync();
 
+    /// <summary>Sends the custom DoH server to its owner (macOS: the background service); Windows stores nothing here.</summary>
+    public Task<CustomDohApplyResult> SetCustomDohAsync(CustomDoh custom) => Features.SetCustomDohAsync(custom);
+
     public Task<DomainListOfferResult> OfferDomainListAsync(byte[] file) => Features.OfferDomainListAsync(file);
 
     /// <summary>Áp rồi mới lưu DomainListUpdates, trong cổng của DomainListService (Windows) hoặc daemon (macOS). Lưu lỗi thì áp ngược lại.</summary>
@@ -167,7 +170,11 @@ internal sealed partial class AppServices : IAsyncDisposable
         resolveTimeout.CancelAfter(timeout);
         try
         {
-            return await ResolveCustomDohAsync(custom, resolveTimeout.Token).ConfigureAwait(false);
+            var resolved = await ResolveCustomDohAsync(custom, resolveTimeout.Token).ConfigureAwait(false);
+            if (resolved.SameAs(custom)) return resolved;
+            // macOS: the background service owns the server; if it refuses, treat it as not re-resolved.
+            var stored = await Features.SetCustomDohAsync(resolved).ConfigureAwait(false);
+            return stored.Success ? stored.Stored : null;
         }
         catch (Exception ex) when (ex is DohException
                                    || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -186,11 +193,10 @@ internal sealed partial class AppServices : IAsyncDisposable
     public async Task<TuneRun> TuneAsync(IProgress<TuneProgress>? progress, CancellationToken cancellationToken)
     {
         var current = await Features.GetTuningAsync().ConfigureAwait(false);
-        var local = Features.Availability == ControllerAvailability.Local;
         // Phân giải lại Tự nhập và đo chung một hạn 10 giây (như MeasureDohAsync).
         var started = _time.GetTimestamp();
-        var resolved = local ? await RefreshCustomDohAsync(TuneDohTimeout, cancellationToken).ConfigureAwait(false) : null;
-        var choices = TuneChoices(Features.Availability, resolved ?? Settings.CustomDoh);
+        var resolved = await RefreshCustomDohAsync(TuneDohTimeout, cancellationToken).ConfigureAwait(false);
+        var choices = TuneChoices(resolved ?? Settings.CustomDoh);
         var meter = DohLatencyMeter.Create(LoggerFactory);
         var clients = new List<DohClient>();
         try
@@ -228,9 +234,8 @@ internal sealed partial class AppServices : IAsyncDisposable
         }
     }
 
-    /// <summary>Máy DoH để dò: macOS chỉ 4 máy dựng sẵn, vì daemon không nhận Tự nhập (spec D3).</summary>
-    internal static IReadOnlyList<DohChoice> TuneChoices(ControllerAvailability availability, CustomDoh? custom) =>
-        DohCatalog.Choices(availability == ControllerAvailability.Local ? custom : null);
+    /// <summary>Máy DoH để dò: 4 máy dựng sẵn và máy Tự nhập nếu dùng được, trên cả hai nền tảng (0.17).</summary>
+    internal static IReadOnlyList<DohChoice> TuneChoices(CustomDoh? custom) => DohCatalog.Choices(custom);
 
     /// <summary>
     /// Windows: lưu trước (FeatureSet đọc settings lúc khởi động lại); lỗi thì FeatureSet đặt lại bản cũ và bật lại đúng các
